@@ -11,7 +11,7 @@ from ex_libris import __version__
 from ex_libris.crud import add_book, get_book, list_books, remove_book, search_books, set_status
 from ex_libris.database import get_session, init_db
 from ex_libris.exceptions import BookLookupError
-from ex_libris.lookup import lookup_book
+from ex_libris.lookup import lookup_book, validate_open_library_url
 from ex_libris.models import ReadingStatus
 
 app = typer.Typer(help="ex-libris — personal book catalog manager")
@@ -63,10 +63,29 @@ def add(
         console.print(f"  ISBN   : {match.isbn}")
     console.print(f"  Record : [link={match.url}]{match.url}[/link]\n")
 
-    confirmed = typer.confirm("Is this the correct book?", default=False)
-    if not confirmed:
+    console.print("  [bold]Y[/bold]    Use this record")
+    console.print("  [bold]n[/bold]    Abort")
+    console.print("  [bold]url[/bold]  Paste a custom Open Library work URL\n")
+    response = typer.prompt("Choice", default="y").strip()
+
+    if response.lower() == "n":
         console.print("[yellow]Aborted.[/yellow]")
         raise typer.Exit(0)
+
+    if response.lower() in ("y", ""):
+        resolved_url: str = match.url
+    else:
+        # User supplied a custom URL — validate format and reachability.
+        try:
+            resolved_url = validate_open_library_url(response)
+        except BookLookupError as exc:
+            console.print(f"[red]Invalid URL:[/red] {exc}")
+            raise typer.Exit(1) from exc
+
+        console.print(f"\n  Custom record: [link={resolved_url}]{resolved_url}[/link]")
+        if not typer.confirm("Use this URL?", default=False):
+            console.print("[yellow]Aborted.[/yellow]")
+            raise typer.Exit(0)
 
     resolved_isbn = isbn or match.isbn
     with get_session() as session:
@@ -75,7 +94,7 @@ def add(
             title=title,
             author=author,
             isbn=resolved_isbn,
-            open_library_url=match.url,
+            open_library_url=resolved_url,
         )
     console.print(f"\n[green]Added:[/green] {book.title} by {book.author}")
 

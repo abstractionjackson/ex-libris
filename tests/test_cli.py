@@ -130,6 +130,62 @@ class TestAddCommand:
 
         assert "ISBN" not in result.output
 
+    def test_add_custom_url_accepted(self, mocker: MagicMock) -> None:
+        """Should use the custom URL when the user pastes a valid Open Library work URL."""
+        custom_url = "https://openlibrary.org/works/OL999W/Custom_Edition"
+        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
+        mocker.patch("ex_libris.cli.validate_open_library_url", return_value=custom_url)
+        mock_add = mocker.patch("ex_libris.cli.add_book", return_value=_FAKE_RESULT)
+        mocker.patch("ex_libris.cli.get_session")
+
+        # Enter the custom URL at the choice prompt, then confirm it
+        result = runner.invoke(
+            app,
+            ["add", "Dune", "--author", "Frank Herbert"],
+            input=f"{custom_url}\ny\n",
+        )
+
+        assert result.exit_code == 0
+        assert "Custom record" in result.output
+        _, kwargs = mock_add.call_args
+        assert kwargs["open_library_url"] == custom_url
+
+    def test_add_custom_url_aborted_at_confirm(self, mocker: MagicMock) -> None:
+        """Should abort when the user declines the custom URL confirmation."""
+        custom_url = "https://openlibrary.org/works/OL999W"
+        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
+        mocker.patch("ex_libris.cli.validate_open_library_url", return_value=custom_url)
+        mock_add = mocker.patch("ex_libris.cli.add_book")
+
+        result = runner.invoke(
+            app,
+            ["add", "Dune", "--author", "Frank Herbert"],
+            input=f"{custom_url}\nn\n",
+        )
+
+        assert result.exit_code == 0
+        assert "Aborted" in result.output
+        mock_add.assert_not_called()
+
+    def test_add_custom_url_invalid_exits_1(self, mocker: MagicMock) -> None:
+        """Should exit(1) when the custom URL fails validation."""
+        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
+        mocker.patch(
+            "ex_libris.cli.validate_open_library_url",
+            side_effect=BookLookupError("not a valid Open Library works URL"),
+        )
+        mock_add = mocker.patch("ex_libris.cli.add_book")
+
+        result = runner.invoke(
+            app,
+            ["add", "Dune", "--author", "Frank Herbert"],
+            input="https://example.com/bad\n",
+        )
+
+        assert result.exit_code == 1
+        assert "Invalid URL" in result.output
+        mock_add.assert_not_called()
+
 
 def _make_book(**kwargs: object) -> Book:
     """Build a Book instance for test assertions."""

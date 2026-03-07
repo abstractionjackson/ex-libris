@@ -1,5 +1,6 @@
 """Open Library API integration for book title/author validation."""
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -9,6 +10,9 @@ from ex_libris.exceptions import BookLookupError
 
 _SEARCH_URL = "https://openlibrary.org/search.json"
 _WORK_BASE_URL = "https://openlibrary.org"
+
+# Matches https://openlibrary.org/works/OL<digits>W  (optional /slug and ?query)
+_WORK_URL_RE = re.compile(r"^https://openlibrary\.org/works/OL\d+W(/[^?#\s]*)?(\?[^\s#]*)?$")
 
 
 @dataclass
@@ -70,3 +74,31 @@ def lookup_book(title: str, author: str, timeout: float = 10.0) -> list[BookLook
         )
 
     return results
+
+
+def validate_open_library_url(url: str, timeout: float = 10.0) -> str:
+    """Confirm that a URL is a valid, reachable Open Library work.
+
+    Args:
+        url: URL to validate.
+        timeout: HTTP request timeout in seconds.
+
+    Returns:
+        The validated URL (unchanged).
+
+    Raises:
+        BookLookupError: If the URL format is wrong or the work cannot be reached.
+    """
+    if not _WORK_URL_RE.match(url):
+        raise BookLookupError(
+            f"'{url}' is not a valid Open Library works URL. "
+            "Expected format: https://openlibrary.org/works/OL<number>W"
+        )
+
+    try:
+        response = httpx.head(url, timeout=timeout, follow_redirects=True)
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise BookLookupError(f"Could not verify Open Library URL: {exc}") from exc
+
+    return url
