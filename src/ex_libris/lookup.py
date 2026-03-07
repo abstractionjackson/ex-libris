@@ -13,6 +13,7 @@ _WORK_BASE_URL = "https://openlibrary.org"
 
 # Matches https://openlibrary.org/works/OL<digits>W  (optional /slug and ?query)
 _WORK_URL_RE = re.compile(r"^https://openlibrary\.org/works/OL\d+W(/[^?#\s]*)?(\?[^\s#]*)?$")
+_WORK_KEY_RE = re.compile(r"/works/(OL\d+W)")
 
 
 @dataclass
@@ -22,6 +23,18 @@ class BookLookupResult:
     title: str
     author: str
     isbn: str | None
+    url: str
+
+
+@dataclass
+class WorkDetails:
+    """Canonical book data fetched from an Open Library work record."""
+
+    title: str
+    author: str
+    isbn: str | None
+    published_year: int | None
+    page_count: int | None
     url: str
 
 
@@ -102,3 +115,94 @@ def validate_open_library_url(url: str, timeout: float = 10.0) -> str:
         raise BookLookupError(f"Could not verify Open Library URL: {exc}") from exc
 
     return url
+
+
+def fetch_work_details(url: str, timeout: float = 10.0) -> WorkDetails:
+    """Fetch canonical book data from an Open Library work record.
+
+    Makes up to three requests:
+    1. The work JSON (title + author refs).
+    2. One author JSON per author ref (to resolve display names).
+    3. The search API keyed by work ID (isbn, first_publish_year, number_of_pages_median).
+
+    Requests 2 and 3 are best-effort; failures degrade gracefully.
+
+    Args:
+        url: A validated Open Library works URL.
+        timeout: HTTP request timeout in seconds.
+
+    Returns:
+        A :class:`WorkDetails` instance populated from the OL record.
+
+    Raises:
+        BookLookupError: If the work JSON cannot be fetched, or the work key
+            cannot be parsed from the URL.
+    """
+    key_match = _WORK_KEY_RE.search(url)
+    if not key_match:
+        raise BookLookupError(f"Cannot extract work key from URL: {url}")
+    work_key = key_match.group(1)  # e.g. "OL7990014W"
+    canonical_url = f"{_WORK_BASE_URL}/works/{work_key}"
+
+    # 1. Fetch the work record.
+    try:
+        work_resp = httpx.get(f"{canonical_url}.json", timeout=timeout)
+        work_resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise BookLookupError(f"Could not fetch work details: {exc}") from exc
+
+    work_data: dict[str, Any] = work_resp.json()
+    title: str = work_data.get("title", "")
+
+    # 2. Resolve author display names.
+    author_refs: list[dict[str, Any]] = work_data.get("authors", [])
+    author_names: list[str] = []
+    for ref in author_refs:
+        author_key: str = ref.get("author", {}).get("key", "")
+        if not author_key:
+            continue
+        try:
+            author_resp = httpx.get(
+                f"{_WORK_BASE_URL}{author_key}.json", timeout=timeout
+            )
+            author_resp.raise_for_status()
+            name: str = author_resp.json().get("name", "")
+            if name:
+                author_names.append(name)
+        except httpx.HTTPError:
+            pass  # degraded gracefully; skip this author
+    author = ", ".join(author_names)
+
+    # 3. Fetch supplemental metadata from the search API.
+    isbn: str | None = None
+    published_year: int | None = None
+    page_count: int | None = None
+    try:
+        search_resp = httpx.get(
+            _SEARCH_URL,
+            params={
+                "q": f"key:/works/{work_key}",
+                "fields": "isbn,first_publish_year,number_of_pages_median",
+                "limit": 1,
+            },
+            timeout=timeout,
+        )
+        search_resp.raise_for_status()
+        docs: list[dict[str, Any]] = search_resp.json().get("docs", [])
+        if docs:
+            doc = docs[0]
+            isbns: list[str] = doc.get("isbn", [])
+            isbn = isbns[0] if isbns else None
+            published_year = doc.get("first_publish_year")
+            page_count = doc.get("number_of_pages_median")
+    except httpx.HTTPError:
+        pass  # supplemental data is best-effort
+
+    return WorkDetails(
+        title=title,
+        author=author,
+        isbn=isbn,
+        published_year=published_year,
+        page_count=page_count,
+        url=canonical_url,
+    )

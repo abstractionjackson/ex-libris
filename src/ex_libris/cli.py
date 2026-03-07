@@ -11,7 +11,7 @@ from ex_libris import __version__
 from ex_libris.crud import add_book, get_book, list_books, remove_book, search_books, set_status
 from ex_libris.database import get_session, init_db
 from ex_libris.exceptions import BookLookupError
-from ex_libris.lookup import lookup_book, validate_open_library_url
+from ex_libris.lookup import fetch_work_details, lookup_book, validate_open_library_url
 from ex_libris.models import ReadingStatus
 
 app = typer.Typer(help="ex-libris — personal book catalog manager")
@@ -88,13 +88,22 @@ def add(
             raise typer.Exit(0)
 
     resolved_isbn = isbn or match.isbn
+    console.print("[dim]Fetching canonical data from Open Library…[/dim]")
+    try:
+        work = fetch_work_details(resolved_url)
+    except BookLookupError as exc:
+        console.print(f"[red]Could not fetch work details:[/red] {exc}")
+        raise typer.Exit(1) from exc
+
     with get_session() as session:
         book = add_book(
             session,
-            title=title,
-            author=author,
-            isbn=resolved_isbn,
+            title=work.title or title,
+            author=work.author or author,
+            isbn=isbn or work.isbn or match.isbn,
             open_library_url=resolved_url,
+            published_year=work.published_year,
+            page_count=work.page_count,
         )
     console.print(f"\n[green]Added:[/green] {book.title} by {book.author}")
 
@@ -131,6 +140,8 @@ def view(
     table.add_row("Title", book.title)
     table.add_row("Author", book.author)
     table.add_row("ISBN", book.isbn or "—")
+    table.add_row("Published", str(book.published_year) if book.published_year else "—")
+    table.add_row("Pages", str(book.page_count) if book.page_count else "—")
     table.add_row("Status", book.status)
     table.add_row("Rating", str(book.rating) if book.rating else "—")
     table.add_row("Notes", book.notes or "—")

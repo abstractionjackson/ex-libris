@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from ex_libris.exceptions import BookLookupError
-from ex_libris.lookup import BookLookupResult, lookup_book, validate_open_library_url
+from ex_libris.lookup import BookLookupResult, WorkDetails, fetch_work_details, lookup_book, validate_open_library_url
 
 
 def _make_response(docs: list[dict[object, object]], status_code: int = 200) -> MagicMock:
@@ -174,3 +174,137 @@ class TestValidateOpenLibraryUrl:
         validate_open_library_url(self._VALID_URL)
         _, kwargs = mock_head.call_args
         assert kwargs.get("follow_redirects") is True
+
+
+class TestFetchWorkDetails:
+    """Tests for fetch_work_details()."""
+
+    _WORK_URL = "https://openlibrary.org/works/OL22098W"
+    _WORK_KEY = "OL22098W"
+
+    def _mock_get(
+        self,
+        mocker: MagicMock,
+        work_data: dict[str, object],
+        author_data: dict[str, object] | None = None,
+        search_docs: list[dict[str, object]] | None = None,
+    ) -> MagicMock:
+        """Patch httpx.get with sequential side effects for the three API calls."""
+        author_resp = MagicMock(spec=httpx.Response)
+        author_resp.raise_for_status.return_value = None
+        author_resp.json.return_value = author_data or {"name": "Test Author"}
+
+        search_resp = MagicMock(spec=httpx.Response)
+        search_resp.raise_for_status.return_value = None
+        search_resp.json.return_value = {"docs": search_docs or []}
+
+        work_resp = MagicMock(spec=httpx.Response)
+        work_resp.raise_for_status.return_value = None
+        work_resp.json.return_value = work_data
+
+        return mocker.patch("httpx.get", side_effect=[work_resp, author_resp, search_resp])
+
+    def test_returns_work_details_with_all_fields(self, mocker: MagicMock) -> None:
+        """Should return a fully populated WorkDetails on success."""
+        self._mock_get(
+            mocker,
+            work_data={
+                "title": "Frankenstein, or the Modern Prometheus",
+                "authors": [{"author": {"key": "/authors/OL22098A"}}],
+            },
+            author_data={"name": "Mary Wollstonecraft Shelley"},
+            search_docs=[{"isbn": ["9780486282114"], "first_publish_year": 1818, "number_of_pages_median": 280}],
+        )
+
+        result = fetch_work_details(self._WORK_URL)
+
+        assert isinstance(result, WorkDetails)
+        assert result.title == "Frankenstein, or the Modern Prometheus"
+        assert result.author == "Mary Wollstonecraft Shelley"
+        assert result.isbn == "9780486282114"
+        assert result.published_year == 1818
+        assert result.page_count == 280
+        assert result.url == "https://openlibrary.org/works/OL22098W"
+
+    def test_resolves_multiple_authors(self, mocker: MagicMock) -> None:
+        """Should join multiple resolved author names with a comma."""
+        work_resp = MagicMock(spec=httpx.Response)
+        work_resp.raise_for_status.return_value = None
+        work_resp.json.return_value = {
+            "title": "Good Omens",
+            "authors": [
+                {"author": {"key": "/authors/OL1A"}},
+                {"author": {"key": "/authors/OL2A"}},
+            ],
+        }
+        def make_author(name: str) -> MagicMock:
+            r = MagicMock(spec=httpx.Response)
+            r.raise_for_status.return_value = None
+            r.json.return_value = {"name": name}
+            return r
+        search_resp = MagicMock(spec=httpx.Response)
+        search_resp.raise_for_status.return_value = None
+        search_resp.json.return_value = {"docs": []}
+
+        mocker.patch(
+            "httpx.get",
+            side_effect=[work_resp, make_author("Terry Pratchett"), make_author("Neil Gaiman"), search_resp],
+        )
+        result = fetch_work_details(self._WORK_URL)
+        assert result.author == "Terry Pratchett, Neil Gaiman"
+
+    def test_gracefully_handles_failed_author_fetch(self, mocker: MagicMock) -> None:
+        """Should skip authors whose fetch fails and not raise."""
+        work_resp = MagicMock(spec=httpx.Response)
+        work_resp.raise_for_status.return_value = None
+        work_resp.json.return_value = {
+            "title": "Some Book",
+            "authors": [{"author": {"key": "/authors/OL1A"}}],
+        }
+        search_resp = MagicMock(spec=httpx.Response)
+        search_resp.raise_for_status.return_value = None
+        search_resp.json.return_value = {"docs": []}
+
+        mocker.patch("httpx.get", side_effect=[work_resp, httpx.ConnectError("fail"), search_resp])
+
+        result = fetch_work_details(self._WORK_URL)
+        assert result.author == ""  # degraded gracefully
+
+    def test_gracefully_handles_failed_search_fetch(self, mocker: MagicMock) -> None:
+        """Should return partial WorkDetails when the supplemental search fails."""
+        work_resp = MagicMock(spec=httpx.Response)
+        work_resp.raise_for_status.return_value = None
+        work_resp.json.return_value = {
+            "title": "Dune",
+            "authors": [{"author": {"key": "/authors/OL1A"}}],
+        }
+        author_resp = MagicMock(spec=httpx.Response)
+        author_resp.raise_for_status.return_value = None
+        author_resp.json.return_value = {"name": "Frank Herbert"}
+
+        mocker.patch("httpx.get", side_effect=[work_resp, author_resp, httpx.ConnectError("fail")])
+
+        result = fetch_work_details(self._WORK_URL)
+        assert result.title == "Dune"
+        assert result.author == "Frank Herbert"
+        assert result.isbn is None
+        assert result.published_year is None
+        assert result.page_count is None
+
+    def test_raises_when_work_fetch_fails(self, mocker: MagicMock) -> None:
+        """Should raise BookLookupError when the primary work JSON request fails."""
+        mocker.patch("httpx.get", side_effect=httpx.ConnectError("refused"))
+        with pytest.raises(BookLookupError, match="Could not fetch work details"):
+            fetch_work_details(self._WORK_URL)
+
+    def test_raises_when_work_key_not_in_url(self, mocker: MagicMock) -> None:
+        """Should raise BookLookupError when no work key can be parsed from the URL."""
+        with pytest.raises(BookLookupError, match="Cannot extract work key"):
+            fetch_work_details("https://openlibrary.org/")
+
+    def test_strips_slug_and_query_from_canonical_url(self, mocker: MagicMock) -> None:
+        """Canonical URL stored should be bare work URL, without slug or query string."""
+        self._mock_get(mocker, work_data={"title": "T", "authors": []})
+        url_with_slug = "https://openlibrary.org/works/OL22098W/Some_Slug?edition=abc"
+        result = fetch_work_details(url_with_slug)
+        assert result.url == "https://openlibrary.org/works/OL22098W"

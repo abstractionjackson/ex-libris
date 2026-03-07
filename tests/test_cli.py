@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 
 from ex_libris.cli import app
 from ex_libris.exceptions import BookLookupError
-from ex_libris.lookup import BookLookupResult
+from ex_libris.lookup import BookLookupResult, WorkDetails
 from ex_libris.models import Book, ReadingStatus
 
 runner = CliRunner()
@@ -16,6 +16,15 @@ _FAKE_RESULT = BookLookupResult(
     title="Dune",
     author="Frank Herbert",
     isbn="9780441013593",
+    url="https://openlibrary.org/works/OL102749W",
+)
+
+_FAKE_WORK = WorkDetails(
+    title="Dune",
+    author="Frank Herbert",
+    isbn="9780441013593",
+    published_year=1965,
+    page_count=412,
     url="https://openlibrary.org/works/OL102749W",
 )
 
@@ -29,10 +38,23 @@ def mock_db(mocker: MagicMock) -> None:
 class TestAddCommand:
     """Tests for `ex-libris add` with lookup validation."""
 
+    def _patch_add_flow(self, mocker: MagicMock, **work_overrides: object) -> MagicMock:
+        """Patch the three collaborators common to every add-flow test."""
+        work = WorkDetails(
+            title=str(work_overrides.get("title", _FAKE_WORK.title)),
+            author=str(work_overrides.get("author", _FAKE_WORK.author)),
+            isbn=work_overrides.get("isbn", _FAKE_WORK.isbn),  # type: ignore[arg-type]
+            published_year=work_overrides.get("published_year", _FAKE_WORK.published_year),  # type: ignore[arg-type]
+            page_count=work_overrides.get("page_count", _FAKE_WORK.page_count),  # type: ignore[arg-type]
+            url=str(work_overrides.get("url", _FAKE_WORK.url)),
+        )
+        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
+        mocker.patch("ex_libris.cli.fetch_work_details", return_value=work)
+        return mocker.patch("ex_libris.cli.add_book", return_value=_FAKE_RESULT)
+
     def test_add_confirmed_book(self, mocker: MagicMock) -> None:
         """Should add the book when lookup succeeds and user confirms."""
-        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
-        mock_add = mocker.patch("ex_libris.cli.add_book", return_value=_FAKE_RESULT)
+        mock_add = self._patch_add_flow(mocker)
         mocker.patch("ex_libris.cli.get_session")
 
         result = runner.invoke(app, ["add", "Dune", "--author", "Frank Herbert"], input="y\n")
@@ -43,22 +65,45 @@ class TestAddCommand:
         assert "Added" in result.output
         mock_add.assert_called_once()
 
-    def test_add_uses_isbn_from_lookup_when_not_provided(self, mocker: MagicMock) -> None:
-        """Should use the ISBN from the lookup result when --isbn is omitted."""
-        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
-        mock_add = mocker.patch("ex_libris.cli.add_book", return_value=_FAKE_RESULT)
+    def test_add_uses_ol_title_and_author(self, mocker: MagicMock) -> None:
+        """Should store the canonical OL title/author, not the user-supplied strings."""
+        mock_add = self._patch_add_flow(
+            mocker,
+            title="Frankenstein, or the Modern Prometheus",
+            author="Mary Wollstonecraft Shelley",
+        )
+        mocker.patch("ex_libris.cli.get_session")
+
+        runner.invoke(app, ["add", "Frankenstein", "--author", "Shelley"], input="y\n")
+
+        _, kwargs = mock_add.call_args
+        assert kwargs["title"] == "Frankenstein, or the Modern Prometheus"
+        assert kwargs["author"] == "Mary Wollstonecraft Shelley"
+
+    def test_add_stores_published_year_and_page_count(self, mocker: MagicMock) -> None:
+        """Should pass published_year and page_count from OL work to add_book."""
+        mock_add = self._patch_add_flow(mocker, published_year=1965, page_count=412)
+        mocker.patch("ex_libris.cli.get_session")
+
+        runner.invoke(app, ["add", "Dune", "--author", "Frank Herbert"], input="y\n")
+
+        _, kwargs = mock_add.call_args
+        assert kwargs["published_year"] == 1965
+        assert kwargs["page_count"] == 412
+
+    def test_add_uses_isbn_from_ol_work(self, mocker: MagicMock) -> None:
+        """Should use the ISBN resolved from the OL work record."""
+        mock_add = self._patch_add_flow(mocker, isbn="9780441013593")
         mocker.patch("ex_libris.cli.get_session")
 
         runner.invoke(app, ["add", "Dune", "--author", "Frank Herbert"], input="y\n")
 
         _, kwargs = mock_add.call_args
         assert kwargs["isbn"] == "9780441013593"
-        assert kwargs["open_library_url"] == "https://openlibrary.org/works/OL102749W"
 
-    def test_add_prefers_user_isbn_over_lookup(self, mocker: MagicMock) -> None:
-        """Should use --isbn from the user rather than the lookup result."""
-        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
-        mock_add = mocker.patch("ex_libris.cli.add_book", return_value=_FAKE_RESULT)
+    def test_add_prefers_user_isbn_over_ol(self, mocker: MagicMock) -> None:
+        """Should use --isbn from the user rather than the OL work isbn."""
+        mock_add = self._patch_add_flow(mocker)
         mocker.patch("ex_libris.cli.get_session")
 
         runner.invoke(
@@ -104,10 +149,22 @@ class TestAddCommand:
         assert result.exit_code == 1
         assert "Lookup failed" in result.output
 
+    def test_add_errors_on_fetch_work_failure(self, mocker: MagicMock) -> None:
+        """Should print an error and exit(1) when fetch_work_details raises."""
+        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
+        mocker.patch(
+            "ex_libris.cli.fetch_work_details",
+            side_effect=BookLookupError("Could not fetch work details"),
+        )
+
+        result = runner.invoke(app, ["add", "Dune", "--author", "Frank Herbert"], input="y\n")
+
+        assert result.exit_code == 1
+        assert "Could not fetch work details" in result.output
+
     def test_add_shows_isbn_in_match_display(self, mocker: MagicMock) -> None:
         """Should display the ISBN in the match summary when present."""
-        mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
-        mocker.patch("ex_libris.cli.add_book", return_value=_FAKE_RESULT)
+        self._patch_add_flow(mocker)
         mocker.patch("ex_libris.cli.get_session")
 
         result = runner.invoke(app, ["add", "Dune", "--author", "Frank Herbert"], input="y\n")
@@ -123,6 +180,7 @@ class TestAddCommand:
             url="https://openlibrary.org/works/OL102749W",
         )
         mocker.patch("ex_libris.cli.lookup_book", return_value=[no_isbn])
+        mocker.patch("ex_libris.cli.fetch_work_details", return_value=_FAKE_WORK)
         mocker.patch("ex_libris.cli.add_book", return_value=no_isbn)
         mocker.patch("ex_libris.cli.get_session")
 
@@ -135,10 +193,10 @@ class TestAddCommand:
         custom_url = "https://openlibrary.org/works/OL999W/Custom_Edition"
         mocker.patch("ex_libris.cli.lookup_book", return_value=[_FAKE_RESULT])
         mocker.patch("ex_libris.cli.validate_open_library_url", return_value=custom_url)
+        mocker.patch("ex_libris.cli.fetch_work_details", return_value=_FAKE_WORK)
         mock_add = mocker.patch("ex_libris.cli.add_book", return_value=_FAKE_RESULT)
         mocker.patch("ex_libris.cli.get_session")
 
-        # Enter the custom URL at the choice prompt, then confirm it
         result = runner.invoke(
             app,
             ["add", "Dune", "--author", "Frank Herbert"],
@@ -199,6 +257,8 @@ def _make_book(**kwargs: object) -> Book:
         "notes": None,
         "tags": None,
         "open_library_url": "https://openlibrary.org/works/OL102749W",
+        "published_year": 1965,
+        "page_count": 412,
     }
     defaults.update(kwargs)
     return Book(**defaults)  # type: ignore[arg-type]
