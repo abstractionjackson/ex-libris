@@ -4,13 +4,44 @@ from typing import Optional, Sequence
 
 from sqlmodel import Session, select
 
-from ex_libris.models import Book, ReadingStatus
+from ex_libris.models import Author, Book, ReadingStatus
+from ex_libris.utils import parse_author_name
+
+
+def get_or_create_author(
+    session: Session,
+    last_name: str,
+    first_name: Optional[str] = None,
+    middle_name: Optional[str] = None,
+) -> Author:
+    """Return an existing Author matching these name components, or create one.
+
+    Uses ``IS NULL`` comparisons so that rows with ``None`` fields are
+    distinguished correctly (SQLite treats ``NULL != NULL``).
+    """
+    statement = select(Author).where(Author.last_name == last_name)
+    if first_name is None:
+        statement = statement.where(Author.first_name.is_(None))  # type: ignore[union-attr]
+    else:
+        statement = statement.where(Author.first_name == first_name)
+    if middle_name is None:
+        statement = statement.where(Author.middle_name.is_(None))  # type: ignore[union-attr]
+    else:
+        statement = statement.where(Author.middle_name == middle_name)
+
+    author = session.exec(statement).first()
+    if author is None:
+        author = Author(last_name=last_name, first_name=first_name, middle_name=middle_name)
+        session.add(author)
+        session.commit()
+        session.refresh(author)
+    return author
 
 
 def add_book(
     session: Session,
     title: str,
-    author: str,
+    author_id: int,
     isbn: Optional[str] = None,
     open_library_url: Optional[str] = None,
     published_year: Optional[int] = None,
@@ -19,7 +50,7 @@ def add_book(
     """Add a new book to the catalog."""
     book = Book(
         title=title,
-        author=author,
+        author_id=author_id,
         isbn=isbn,
         open_library_url=open_library_url,
         published_year=published_year,
@@ -31,11 +62,19 @@ def add_book(
     return book
 
 
-def get_book(session: Session, title: str, author: str) -> Optional[Book]:
-    """Fetch a single book by exact title and author match."""
-    return session.exec(
-        select(Book).where(Book.title == title, Book.author == author)
-    ).first()
+def get_book(session: Session, title: str, author_name: str) -> Optional[Book]:
+    """Fetch a single book by title and author last name.
+
+    The ``author_name`` argument is parsed so callers can pass a full name
+    (e.g. ``"Frank Herbert"``) or just a last name (``"Herbert"``).
+    """
+    last_name, _, _ = parse_author_name(author_name)
+    statement = (
+        select(Book)
+        .join(Author, Book.author_id == Author.id, isouter=True)
+        .where(Book.title == title, Author.last_name == last_name)
+    )
+    return session.exec(statement).first()
 
 
 def list_books(session: Session) -> Sequence[Book]:
@@ -44,10 +83,17 @@ def list_books(session: Session) -> Sequence[Book]:
 
 
 def search_books(session: Session, query: str) -> Sequence[Book]:
-    """Search books by title or author (case-insensitive substring match)."""
+    """Search books by title or any author name component (case-insensitive)."""
     q = f"%{query.lower()}%"
-    statement = select(Book).where(
-        Book.title.ilike(q) | Book.author.ilike(q)  # type: ignore[union-attr]
+    statement = (
+        select(Book)
+        .join(Author, Book.author_id == Author.id, isouter=True)
+        .where(
+            Book.title.ilike(q)  # type: ignore[union-attr]
+            | Author.last_name.ilike(q)  # type: ignore[union-attr]
+            | Author.first_name.ilike(q)  # type: ignore[union-attr]
+            | Author.middle_name.ilike(q)  # type: ignore[union-attr]
+        )
     )
     return session.exec(statement).all()
 
@@ -71,3 +117,4 @@ def remove_book(session: Session, title: str) -> bool:
         session.commit()
         return True
     return False
+

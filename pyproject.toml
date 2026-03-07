@@ -15,10 +15,14 @@ dependencies = [
     "rich>=13.0",
     "httpx>=0.28.1",
     "alembic>=1.18.4",
+    "nameparser>=1.1.3",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
 ]
 
 [project.scripts]
 ex-libris = "ex_libris.cli:app"
+ex-libris-server = "ex_libris.api.main:main"
 
 [project.optional-dependencies]
 dev = [

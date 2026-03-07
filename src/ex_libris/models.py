@@ -1,9 +1,28 @@
 """Data models for ex-libris."""
 
 from enum import StrEnum
-from typing import Optional
+from typing import TYPE_CHECKING, ClassVar, Optional
 
-from sqlmodel import Field, SQLModel
+import sqlalchemy as sa
+from sqlmodel import Field, Relationship, SQLModel
+
+if TYPE_CHECKING:
+    pass  # avoid circular imports at runtime
+
+
+class Author(SQLModel, table=True):
+    """Represents a book author with structured name components."""
+
+    __table_args__: ClassVar[tuple[sa.UniqueConstraint, ...]] = (
+        sa.UniqueConstraint("last_name", "first_name", "middle_name", name="uq_author_name"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    last_name: str = Field(index=True)
+    first_name: Optional[str] = Field(default=None)
+    middle_name: Optional[str] = Field(default=None)
+
+    books: list["Book"] = Relationship(back_populates="author")
 
 
 class ReadingStatus(StrEnum):
@@ -17,7 +36,7 @@ class Book(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     title: str = Field(index=True)
-    author: str = Field(index=True)
+    author_id: Optional[int] = Field(default=None, foreign_key="author.id", index=True)
     isbn: Optional[str] = Field(default=None, unique=True)
     open_library_url: Optional[str] = Field(default=None)
     published_year: Optional[int] = Field(default=None)
@@ -26,3 +45,5 @@ class Book(SQLModel, table=True):
     rating: Optional[int] = Field(default=None, ge=1, le=5)
     notes: Optional[str] = Field(default=None)
     tags: Optional[str] = Field(default=None)  # comma-separated
+
+    author: Optional[Author] = Relationship(back_populates="books")

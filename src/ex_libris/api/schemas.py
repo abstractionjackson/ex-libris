@@ -1,0 +1,113 @@
+"""Pydantic request and response schemas for the ex-libris API."""
+
+from typing import Optional
+
+from pydantic import BaseModel
+
+from ex_libris.models import ReadingStatus
+
+
+# ---------------------------------------------------------------------------
+# Author schemas
+# ---------------------------------------------------------------------------
+
+
+class AuthorCreate(BaseModel):
+    """Request body for creating or updating an author."""
+
+    last_name: str
+    first_name: Optional[str] = None
+    middle_name: Optional[str] = None
+
+
+class AuthorRead(BaseModel):
+    """Author representation returned by the API."""
+
+    id: int
+    last_name: str
+    first_name: Optional[str] = None
+    middle_name: Optional[str] = None
+    display_name: str
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Book schemas
+# ---------------------------------------------------------------------------
+
+
+class BookCreate(BaseModel):
+    """Request body for creating a new book.
+
+    ``author_name`` is a free-form string (e.g. ``"Frank Herbert"`` or
+    ``"Herbert, Frank"``); the API parses it into structured name components.
+    """
+
+    title: str
+    author_name: str
+    isbn: Optional[str] = None
+    open_library_url: Optional[str] = None
+    published_year: Optional[int] = None
+    page_count: Optional[int] = None
+
+
+class BookStatusUpdate(BaseModel):
+    """Request body for updating a book's reading status."""
+
+    status: ReadingStatus
+
+
+class BookRead(BaseModel):
+    """Book representation returned by the API."""
+
+    id: int
+    title: str
+    author: Optional[AuthorRead] = None
+    isbn: Optional[str] = None
+    status: ReadingStatus
+    rating: Optional[int] = None
+    notes: Optional[str] = None
+    tags: Optional[str] = None
+    open_library_url: Optional[str] = None
+    published_year: Optional[int] = None
+    page_count: Optional[int] = None
+
+    model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# Open Library / lookup schemas
+# ---------------------------------------------------------------------------
+
+
+class LookupResult(BaseModel):
+    """A single Open Library search candidate."""
+
+    title: str
+    author: str
+    isbn: Optional[str] = None
+    url: str
+
+
+class WorkDetailsRead(BaseModel):
+    """Detailed metadata fetched from an Open Library work record."""
+
+    title: str
+    author: str
+    isbn: Optional[str] = None
+    published_year: Optional[int] = None
+    page_count: Optional[int] = None
+    url: str
+
+
+class ValidateUrlRequest(BaseModel):
+    """Request body for the URL validation endpoint."""
+
+    url: str
+
+
+class ValidateUrlResponse(BaseModel):
+    """Response from the URL validation endpoint."""
+
+    url: str
