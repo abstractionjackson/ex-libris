@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+{% block title %}Book Detail — ex-libris{% endblock %}
+
+{% block content %}
+<div x-data="bookDetail({{ book_id }})" x-init="init()">
+
+  <a href="/library">&larr; Library</a>
+
+  <!-- Loading -->
+  <p x-show="loading" aria-busy="true" style="margin-top:2rem; color:var(--pico-muted-color);">
+    Loading…
+  </p>
+
+  <!-- Error -->
+  <p x-show="error" x-text="error" role="alert"
+     style="color:var(--pico-del-color); margin-top:1rem;"></p>
+
+  <!-- Content -->
+  <template x-if="book">
+    <div>
+      <hgroup style="margin-top:1rem; margin-bottom:1.5rem;">
+        <!-- VIEW mode title -->
+        <h1 x-show="!editing" x-text="book.title"></h1>
+        <!-- EDIT mode title -->
+        <input x-show="editing" type="text" x-model="draft.title"
+               style="font-size:1.75rem; font-weight:700; margin-bottom:.25rem;"
+               aria-label="Title" />
+        <p x-show="!editing" x-text="book.author ? 'by ' + book.author.display_name : 'Unknown author'"></p>
+        <input x-show="editing" type="text" x-model="draft.author_name"
+               placeholder="Author name" aria-label="Author" />
+      </hgroup>
+
+      <!-- Edit / Save / Cancel toolbar -->
+      <div style="display:flex; gap:.5rem; margin-bottom:1.5rem; flex-wrap:wrap;">
+        <button x-show="!editing" class="outline" @click="startEdit()">✏️ Edit</button>
+        <button x-show="editing" :aria-busy="saving" :disabled="saving" @click="save()">Save</button>
+        <button x-show="editing" class="outline secondary" :disabled="saving" @click="cancelEdit()">Cancel</button>
+        <p x-show="saveError" x-text="saveError"
+           style="color:var(--pico-del-color); font-size:.875rem; margin:0; align-self:center;"></p>
+      </div>
+
+      <div class="grid">
+
+        <!-- Details -->
+        <article>
+          <header><strong>Details</strong></header>
+
+          <!-- VIEW mode -->
+          <dl x-show="!editing">
+            <dt>ISBN</dt>
+            <dd x-text="book.isbn || '—'"></dd>
+            <dt>Published</dt>
+            <dd x-text="book.published_year || '—'"></dd>
+            <dt>Pages</dt>
+            <dd x-text="book.page_count || '—'"></dd>
+            <dt>Rating</dt>
+            <dd x-text="book.rating ? '★'.repeat(book.rating) + ' (' + book.rating + '/5)' : '—'"></dd>
+            <dt>Notes</dt>
+            <dd x-text="book.notes || '—'"></dd>
+            <dt>Tags</dt>
+            <dd x-text="book.tags || '—'"></dd>
+            <template x-if="book.open_library_url">
+              <div>
+                <dt>Open Library</dt>
+                <dd><a :href="book.open_library_url" target="_blank" rel="noopener">View record ↗</a></dd>
+              </div>
+            </template>
+          </dl>
+
+          <!-- EDIT mode -->
+          <div x-show="editing">
+            <label>
+              ISBN
+              <input type="text" x-model="draft.isbn" placeholder="978-…" />
+            </label>
+            <div class="grid">
+              <label>
+                Published year
+                <input type="number" x-model.number="draft.published_year" min="1" max="2100" placeholder="e.g. 1965" />
+              </label>
+              <label>
+                Page count
+                <input type="number" x-model.number="draft.page_count" min="1" placeholder="e.g. 412" />
+              </label>
+            </div>
+            <label>
+              Rating (1–5)
+              <select x-model.number="draft.rating">
+                <option :value="null">—</option>
+                <option value="1">★ 1</option>
+                <option value="2">★★ 2</option>
+                <option value="3">★★★ 3</option>
+                <option value="4">★★★★ 4</option>
+                <option value="5">★★★★★ 5</option>
+              </select>
+            </label>
+            <label>
+              Notes
+              <textarea x-model="draft.notes" rows="3" placeholder="Any notes…"></textarea>
+            </label>
+            <label>
+              Tags
+              <input type="text" x-model="draft.tags" placeholder="e.g. sci-fi, classic" />
+            </label>
+            <label>
+              Open Library URL
+              <input type="url" x-model="draft.open_library_url" placeholder="https://openlibrary.org/works/…" />
+            </label>
+          </div>
+        </article>
+
+        <div>
+          <!-- Status -->
+          <article>
+            <header><strong>Reading Status</strong></header>
+            <p>
+              Current:
+              <span class="badge" :data-status="book.status" x-text="statusLabel(book.status)"></span>
+            </p>
+            <select
+              x-model="book.status"
+              @change="updateStatus()"
+              aria-label="Reading status"
+            >
+              <option value="to-read">Want to Read</option>
+              <option value="reading">Reading</option>
+              <option value="read">Read</option>
+            </select>
+            <p x-show="statusError" x-text="statusError"
+               style="color:var(--pico-del-color); font-size:.875rem;"></p>
+          </article>
+
+          <!-- Status history -->
+          <article>
+            <details @toggle="if ($event.target.open && !historyLoaded) loadHistory()">
+              <summary><strong>Status History</strong></summary>
+              <div style="margin-top:.75rem;">
+                <p x-show="historyLoading" aria-busy="true"
+                   style="font-size:.875rem; color:var(--pico-muted-color);">Loading…</p>
+
+                <template x-if="historyLoaded && history.length > 0">
+                  <ol style="padding-left:0; margin:0; list-style:none;">
+                    <template x-for="entry in history" :key="entry.id">
+                      <li style="margin-bottom:.75rem; padding:.5rem; border:1px solid var(--pico-muted-border-color); border-radius:.375rem;">
+
+                        <!-- VIEW row -->
+                        <div x-show="entry._editing !== true"
+                             style="display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; font-size:.9em;">
+                          <span class="badge" :data-status="entry.before" x-text="statusLabel(entry.before)"></span>
+                          <span style="color:var(--pico-muted-color);">→</span>
+                          <span class="badge" :data-status="entry.after" x-text="statusLabel(entry.after)"></span>
+                          <span style="color:var(--pico-muted-color); font-size:.85em; flex:1;"
+                                x-text="formatDate(entry.changed_at)"></span>
+                          <button class="outline action-btn" title="Edit" @click="startEditEntry(entry)">✏️</button>
+                          <button class="outline contrast action-btn" title="Delete" @click="deleteEntry(entry)">🗑</button>
+                        </div>
+
+                        <!-- EDIT row -->
+                        <div x-show="entry._editing === true" style="font-size:.9em;">
+                          <div class="grid" style="margin-bottom:.5rem;">
+                            <label style="margin:0;">
+                              Before
+                              <select x-model="entry._draft.before" style="margin-bottom:0;">
+                                <option value="to-read">Want to Read</option>
+                                <option value="reading">Reading</option>
+                                <option value="read">Read</option>
+                              </select>
+                            </label>
+                            <label style="margin:0;">
+                              After
+                              <select x-model="entry._draft.after" style="margin-bottom:0;">
+                                <option value="to-read">Want to Read</option>
+                                <option value="reading">Reading</option>
+                                <option value="read">Read</option>
+                              </select>
+                            </label>
+                          </div>
+                          <label style="margin-bottom:.5rem;">
+                            Date &amp; time
+                            <input type="datetime-local" x-model="entry._draft.changed_at"
+                                   style="margin-bottom:0;" />
+                          </label>
+                          <p x-show="entry._saveError" x-text="entry._saveError"
+                             style="color:var(--pico-del-color); font-size:.82em; margin:.25rem 0 0;"></p>
+                          <div style="display:flex; gap:.5rem; margin-top:.5rem;">
+                            <button :aria-busy="entry._saving" :disabled="entry._saving"
+                                    @click="saveEntry(entry)" style="margin:0; padding:.3em .8em;">Save</button>
+                            <button class="outline secondary" :disabled="entry._saving"
+                                    @click="cancelEditEntry(entry)" style="margin:0; padding:.3em .8em;">Cancel</button>
+                          </div>
+                        </div>
+
+                      </li>
+                    </template>
+                  </ol>
+                </template>
+
+                <p x-show="historyLoaded && history.length === 0"
+                   style="color:var(--pico-muted-color); font-size:.875rem; margin:0;">
+                  No status changes recorded yet.
+                </p>
+              </div>
+            </details>
+          </article>
+
+          <!-- Danger zone -->
+          <article>
+            <header><strong>Danger Zone</strong></header>
+            <button class="contrast outline" @click="remove()" style="width:100%;">
+              🗑 Remove Book
+            </button>
+          </article>
+        </div>
+
+      </div>
+    </div>
+  </template>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function bookDetail(bookId) {
+  const STATUS_LABELS = { 'to-read': 'Want to Read', reading: 'Reading', read: 'Read' };
+
+  return {
+    book:           null,
+    loading:        true,
+    error:          null,
+    statusError:    null,
+    saveError:      null,
+    saving:         false,
+    editing:        false,
+    draft:          {},
+    history:        [],
+    historyLoaded:  false,
+    historyLoading: false,
+
+    async init() {
+      try {
+        const resp = await fetch(`${API_URL}/books/${bookId}`);
+        if (resp.status === 404) { this.error = 'Book not found.'; return; }
+        if (!resp.ok) throw new Error();
+        this.book = await resp.json();
+      } catch {
+        this.error = 'Could not load book — is the API server running?';
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    startEdit() {
+      this.draft = {
+        title:            this.book.title,
+        author_name:      this.book.author ? this.book.author.display_name : '',
+        isbn:             this.book.isbn             ?? '',
+        published_year:   this.book.published_year   ?? null,
+        page_count:       this.book.page_count       ?? null,
+        rating:           this.book.rating           ?? null,
+        notes:            this.book.notes            ?? '',
+        tags:             this.book.tags             ?? '',
+        open_library_url: this.book.open_library_url ?? '',
+      };
+      this.saveError = null;
+      this.editing   = true;
+    },
+
+    cancelEdit() {
+      this.editing   = false;
+      this.saveError = null;
+    },
+
+    async save() {
+      this.saving    = true;
+      this.saveError = null;
+      // Strip empty strings to null so the API treats them as cleared
+      const body = {};
+      for (const [k, v] of Object.entries(this.draft)) {
+        body[k] = (v === '') ? null : v;
+      }
+      try {
+        const resp = await fetch(`${API_URL}/books/${bookId}`, {
+          method:  'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify(body),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        this.book    = await resp.json();
+        this.editing = false;
+      } catch {
+        this.saveError = 'Failed to save changes.';
+      } finally {
+        this.saving = false;
+      }
+    },
+
+    async updateStatus() {
+      this.statusError = null;
+      try {
+        const resp = await fetch(`${API_URL}/books/${this.book.id}/status`, {
+          method:  'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ status: this.book.status }),
+        });
+        if (!resp.ok) throw new Error();
+      } catch {
+        this.statusError = 'Failed to update status.';
+      }
+    },
+
+    async loadHistory() {
+      this.historyLoading = true;
+      try {
+        const resp = await fetch(`${API_URL}/books/${bookId}/status-history`);
+        if (resp.ok) {
+          const raw = await resp.json();
+          // Attach UI state per entry
+          this.history = raw.map(e => ({ ...e, _editing: false, _saving: false, _draft: {}, _saveError: null }));
+        }
+      } finally {
+        this.historyLoading = false;
+        this.historyLoaded  = true;
+      }
+    },
+
+    // Convert an ISO string to the value expected by <input type="datetime-local">
+    _toLocalInput(iso) {
+      try {
+        const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z');
+        // datetime-local wants "YYYY-MM-DDTHH:MM"
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      } catch { return ''; }
+    },
+
+    startEditEntry(entry) {
+      entry._draft = {
+        before:     entry.before,
+        after:      entry.after,
+        changed_at: this._toLocalInput(entry.changed_at),
+      };
+      entry._saveError = null;
+      entry._editing   = true;
+    },
+
+    cancelEditEntry(entry) {
+      entry._editing = false;
+      entry._saveError = null;
+    },
+
+    async saveEntry(entry) {
+      entry._saving    = true;
+      entry._saveError = null;
+      // Convert local datetime back to ISO
+      const changed_at = entry._draft.changed_at
+        ? new Date(entry._draft.changed_at).toISOString()
+        : undefined;
+      const body = { before: entry._draft.before, after: entry._draft.after };
+      if (changed_at) body.changed_at = changed_at;
+      try {
+        const resp = await fetch(
+          `${API_URL}/books/${bookId}/status-history/${entry.id}`,
+          { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+        );
+        if (!resp.ok) throw new Error();
+        const updated = await resp.json();
+        Object.assign(entry, updated, { _editing: false, _saving: false, _draft: {}, _saveError: null });
+      } catch {
+        entry._saveError = 'Failed to save.';
+        entry._saving    = false;
+      }
+    },
+
+    async deleteEntry(entry) {
+      if (!confirm('Delete this status update?')) return;
+      const resp = await fetch(
+        `${API_URL}/books/${bookId}/status-history/${entry.id}`,
+        { method: 'DELETE' }
+      );
+      if (resp.ok || resp.status === 204) {
+        this.history = this.history.filter(e => e.id !== entry.id);
+      } else {
+        this.error = 'Failed to delete status update.';
+      }
+    },
+
+    async remove() {
+      if (!confirm(`Remove "${this.book.title}" from your library?`)) return;
+      const resp = await fetch(`${API_URL}/books/${this.book.id}`, { method: 'DELETE' });
+      if (resp.ok || resp.status === 204) {
+        window.location.href = '/library';
+      } else {
+        this.error = 'Failed to remove book.';
+      }
+    },
+
+    statusLabel(s) { return STATUS_LABELS[s] || s; },
+
+    formatDate(iso) {
+      try {
+        return new Date(iso).toLocaleDateString(undefined, {
+          year: 'numeric', month: 'short', day: 'numeric',
+        });
+      } catch { return iso; }
+    },
+  };
+}
+</script>
+{% endblock %}
+

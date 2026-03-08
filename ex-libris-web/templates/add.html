@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Add Book — ex-libris{% endblock %}
+
+{% block content %}
+<a href="/library">&larr; Library</a>
+
+<hgroup style="margin-top:1rem; margin-bottom:1.5rem;">
+  <h1>Add a Book</h1>
+  <p>Search Open Library to prefill details, then confirm.</p>
+</hgroup>
+
+<article x-data="addBook()">
+
+  <p x-show="error" x-text="error" role="alert"
+     style="color:var(--pico-del-color);"></p>
+
+  <form @submit.prevent="submit()">
+
+    <div class="grid">
+      <label>
+        Title <span aria-hidden="true">*</span>
+        <input type="text" x-model="title" placeholder="e.g. Dune" required autocomplete="off" />
+      </label>
+      <label>
+        Author <span aria-hidden="true">*</span>
+        <input type="text" x-model="author" placeholder="e.g. Frank Herbert" required autocomplete="off" />
+      </label>
+    </div>
+
+    <!-- Open Library lookup -->
+    <fieldset>
+      <legend>Open Library Lookup <small style="font-weight:400;">(optional)</small></legend>
+      <div style="display:flex; gap:.75rem; align-items:center; flex-wrap:wrap;">
+        <button
+          type="button"
+          class="outline"
+          :disabled="!title.trim() || !author.trim() || lookingUp"
+          @click="lookup()"
+          style="margin:0;"
+        >
+          <span x-show="!lookingUp">Search Open Library</span>
+          <span x-show="lookingUp" aria-busy="true">Searching…</span>
+        </button>
+      </div>
+
+      <template x-if="lookupResults.length > 0">
+        <div style="margin-top:1rem;">
+          <p style="font-size:.875rem; color:var(--pico-muted-color); margin-bottom:.75rem;"
+             x-text="`${lookupResults.length} result${lookupResults.length !== 1 ? 's' : ''} — click a record to prefill.`">
+          </p>
+          <template x-for="result in lookupResults" :key="result.url">
+            <article style="padding:1rem; margin-bottom:.75rem;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
+                <div>
+                  <strong x-text="result.title"></strong><br />
+                  <span style="color:var(--pico-muted-color); font-size:.9em;" x-text="result.author"></span>
+                  <template x-if="result.isbn">
+                    <span><br /><span style="font-size:.8em; color:var(--pico-muted-color);">ISBN: <span x-text="result.isbn"></span></span></span>
+                  </template>
+                  <br />
+                  <a :href="result.url" target="_blank" rel="noopener" style="font-size:.8em;" x-text="result.url"></a>
+                </div>
+                <button
+                  type="button"
+                  class="outline"
+                  style="margin:0; white-space:nowrap; align-self:center;"
+                  :disabled="prefilling"
+                  :aria-busy="prefilling"
+                  @click="prefill(result)"
+                >
+                  Use this record
+                </button>
+              </div>
+            </article>
+          </template>
+        </div>
+      </template>
+
+      <p x-show="lookupDone && lookupResults.length === 0"
+         style="font-size:.875rem; color:var(--pico-muted-color); margin-top:.75rem;">
+        No results found. Try adjusting the title or author.
+      </p>
+    </fieldset>
+
+    <!-- Optional metadata -->
+    <details :open="prefilled">
+      <summary>Optional details</summary>
+      <div style="margin-top:1rem;">
+        <label>
+          ISBN
+          <input type="text" x-model="isbn" placeholder="e.g. 9780441013593" />
+        </label>
+        <div class="grid">
+          <label>
+            Published year
+            <input type="number" x-model="year" placeholder="e.g. 1965" min="0" max="2100" />
+          </label>
+          <label>
+            Page count
+            <input type="number" x-model="pages" placeholder="e.g. 412" min="1" />
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <button type="submit" :disabled="submitting" :aria-busy="submitting">
+      Add to Library
+    </button>
+
+  </form>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function addBook() {
+  return {
+    title:         '',
+    author:        '',
+    isbn:          '',
+    olUrl:         '',
+    year:          '',
+    pages:         '',
+    lookupResults: [],
+    lookingUp:     false,
+    lookupDone:    false,
+    prefilled:     false,
+    submitting:    false,
+    error:         null,
+
+    prefilling:    false,
+
+    async lookup() {
+      this.lookingUp  = true;
+      this.lookupDone = false;
+      this.error      = null;
+      try {
+        const resp = await fetch(
+          `${API_URL}/lookup?title=${encodeURIComponent(this.title)}&author=${encodeURIComponent(this.author)}`
+        );
+        if (!resp.ok) throw new Error();
+        this.lookupResults = await resp.json();
+      } catch {
+        this.error = 'Open Library lookup failed.';
+      } finally {
+        this.lookingUp  = false;
+        this.lookupDone = true;
+      }
+    },
+
+    async prefill(result) {
+      // Fetch full work details (includes published_year and page_count).
+      this.prefilling = true;
+      let work = result; // fallback to shallow result if work fetch fails
+      try {
+        const resp = await fetch(`${API_URL}/lookup/work?url=${encodeURIComponent(result.url)}`);
+        if (resp.ok) work = await resp.json();
+      } catch { /* use shallow result */ } finally {
+        this.prefilling = false;
+      }
+      this.title         = work.title  || result.title  || this.title;
+      this.author        = work.author || result.author || this.author;
+      this.isbn          = work.isbn   || result.isbn   || '';
+      this.olUrl         = work.url    || result.url    || '';
+      this.year          = work.published_year ? String(work.published_year) : '';
+      this.pages         = work.page_count     ? String(work.page_count)     : '';
+      this.lookupResults = [];
+      this.lookupDone    = false;
+      this.prefilled     = true;
+    },
+
+    async submit() {
+      this.submitting = true;
+      this.error      = null;
+      const payload = { title: this.title, author_name: this.author };
+      if (this.isbn.trim())  payload.isbn              = this.isbn.trim();
+      if (this.olUrl.trim()) payload.open_library_url  = this.olUrl.trim();
+      if (this.year)         payload.published_year    = parseInt(this.year);
+      if (this.pages)        payload.page_count        = parseInt(this.pages);
+      try {
+        const resp = await fetch(`${API_URL}/books`, {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify(payload),
+        });
+        if (resp.ok) {
+          const book = await resp.json();
+          window.location.href = `/books/${book.id}`;
+        } else {
+          const err = await resp.json().catch(() => ({}));
+          this.error = err.detail || 'Failed to add book.';
+        }
+      } catch {
+        this.error = 'Could not reach the API — is the server running?';
+      } finally {
+        this.submitting = false;
+      }
+    },
+  };
+}
+</script>
+{% endblock %}

@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}Library — ex-libris{% endblock %}
+
+{% block content %}
+<div x-data="library()" x-init="init()">
+
+  <div style="display:flex; align-items:baseline; gap:1rem; flex-wrap:wrap; margin-bottom:1.25rem;">
+    <hgroup style="margin:0; flex:1;">
+      <h1 style="margin:0;">Your Library</h1>
+      <p style="margin:0; color:var(--pico-muted-color);" x-text="countLabel"></p>
+    </hgroup>
+    <a href="/add" role="button">+ Add Book</a>
+  </div>
+
+  <p x-show="error" x-text="error" role="alert"
+     style="color:var(--pico-del-color);"></p>
+
+  <input
+    type="search"
+    x-model="query"
+    @input.debounce.300ms="load()"
+    placeholder="Search titles or authors…"
+    autocomplete="off"
+    aria-label="Search your library"
+  />
+
+  <!-- Loading state -->
+  <p x-show="loading" aria-busy="true"
+     style="color:var(--pico-muted-color); font-size:.875rem;">Loading…</p>
+
+  <!-- Book table -->
+  <figure x-show="!loading">
+    <table>
+      <thead>
+        <tr>
+          <th>
+            <button class="sort-btn" @click="setSort('title')"
+                    :aria-sort="sortKey === 'title' ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'">
+              Title <span x-text="sortKey === 'title' ? (sortDir === 1 ? '▲' : '▼') : '⇅'"></span>
+            </button>
+          </th>
+          <th>
+            <button class="sort-btn" @click="setSort('author')"
+                    :aria-sort="sortKey === 'author' ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'">
+              Author <span x-text="sortKey === 'author' ? (sortDir === 1 ? '▲' : '▼') : '⇅'"></span>
+            </button>
+          </th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="book in sortedBooks" :key="book.id">
+          <tr>
+            <td>
+              <a :href="'/books/' + book.id" x-text="book.title"></a>
+            </td>
+            <td x-text="book.author ? book.author.display_name : '—'"></td>
+            <td>
+              <select
+                x-model="book.status"
+                @change="updateStatus(book)"
+                style="margin-bottom:0;"
+                aria-label="Reading status"
+              >
+                <option value="to-read">Want to Read</option>
+                <option value="reading">Reading</option>
+                <option value="read">Read</option>
+              </select>
+            </td>
+            <td style="text-align:right; white-space:nowrap;">
+              <a :href="'/books/' + book.id" role="button" class="outline action-btn" title="View details">↗</a>
+              <button
+                class="outline contrast action-btn"
+                @click="remove(book)"
+                title="Remove book"
+              >🗑</button>
+            </td>
+          </tr>
+        </template>
+        <tr x-show="!loading && sortedBooks.length === 0">
+          <td colspan="4" style="color:var(--pico-muted-color);">
+            No books found. <a href="/add">Add your first one!</a>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </figure>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function library() {
+  return {
+    books:   [],
+    query:   '',
+    loading: false,
+    error:   null,
+    sortKey: 'title',
+    sortDir: 1,         // 1 = ascending, -1 = descending
+
+    get countLabel() {
+      const n = this.books.length;
+      return `${n} book${n !== 1 ? 's' : ''}`;
+    },
+
+    get sortedBooks() {
+      const sortTitle = t => t.toLowerCase().replace(/^the\s+/i, '');
+      return [...this.books].sort((a, b) => {
+        let va, vb;
+        if (this.sortKey === 'author') {
+          va = a.author ? a.author.last_name.toLowerCase() : '';
+          vb = b.author ? b.author.last_name.toLowerCase() : '';
+        } else {
+          va = sortTitle(a.title);
+          vb = sortTitle(b.title);
+        }
+        if (va < vb) return -this.sortDir;
+        if (va > vb) return  this.sortDir;
+        return 0;
+      });
+    },
+
+    setSort(key) {
+      if (this.sortKey === key) {
+        this.sortDir *= -1;   // toggle direction
+      } else {
+        this.sortKey = key;
+        this.sortDir = 1;     // reset to ascending on new column
+      }
+    },
+
+    async init() { await this.load(); },
+
+    async load() {
+      this.loading = true;
+      this.error   = null;
+      try {
+        const url = this.query.trim()
+          ? `${API_URL}/books/search?q=${encodeURIComponent(this.query)}`
+          : `${API_URL}/books`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(await resp.text());
+        this.books = await resp.json();
+      } catch (e) {
+        this.error = 'Could not load books — is the API server running?';
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    async updateStatus(book) {
+      try {
+        const resp = await fetch(`${API_URL}/books/${book.id}/status`, {
+          method:  'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ status: book.status }),
+        });
+        if (!resp.ok) throw new Error();
+      } catch {
+        this.error = `Failed to update status for "${book.title}".`;
+      }
+    },
+
+    async remove(book) {
+      if (!confirm(`Remove "${book.title}" from your library?`)) return;
+      try {
+        const resp = await fetch(`${API_URL}/books/${book.id}`, { method: 'DELETE' });
+        if (!resp.ok) throw new Error();
+        this.books = this.books.filter(b => b.id !== book.id);
+      } catch {
+        this.error = `Failed to remove "${book.title}".`;
+      }
+    },
+  };
+}
+</script>
+{% endblock %}

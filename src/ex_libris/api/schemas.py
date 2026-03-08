@@ -53,6 +53,20 @@ class BookCreate(BaseModel):
     page_count: Optional[int] = None
 
 
+class BookUpdate(BaseModel):
+    """Request body for partially updating a book. All fields are optional."""
+
+    title: Optional[str] = None
+    author_name: Optional[str] = None
+    isbn: Optional[str] = None
+    published_year: Optional[int] = None
+    page_count: Optional[int] = None
+    rating: Optional[int] = None
+    notes: Optional[str] = None
+    tags: Optional[str] = None
+    open_library_url: Optional[str] = None
+
+
 class BookStatusUpdate(BaseModel):
     """Request body for updating a book's reading status."""
 
@@ -129,3 +143,11 @@ class StatusUpdateRead(BaseModel):
     after: ReadingStatus
 
     model_config = {"from_attributes": True}
+
+
+class StatusUpdateUpdate(BaseModel):
+    """Request body for editing a status history entry. All fields optional."""
+
+    before: Optional[ReadingStatus] = None
+    after: Optional[ReadingStatus] = None
+    changed_at: Optional[datetime] = None

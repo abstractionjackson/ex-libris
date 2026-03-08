@@ -3,12 +3,13 @@
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import func
 from sqlmodel import select
 
 from ex_libris.api.deps import SessionDep
-from ex_libris.api.schemas import AuthorRead, BookCreate, BookRead, BookStatusUpdate, StatusUpdateRead
-from ex_libris.crud import add_book, get_or_create_author, remove_book, set_status
-from ex_libris.models import Author, Book, StatusUpdate
+from ex_libris.api.schemas import AuthorRead, BookCreate, BookRead, BookStatusUpdate, BookUpdate, StatusUpdateRead, StatusUpdateUpdate
+from ex_libris.crud import add_book, get_or_create_author, remove_book, set_status, update_book
+from ex_libris.models import Author, Book, ReadingStatus, StatusUpdate
 from ex_libris.utils import format_author_name, parse_author_name
 
 router = APIRouter()
@@ -140,10 +141,58 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
     return _book_read(book)
 
 
+@router.get("/currently-reading", response_model=list[BookRead])
+def currently_reading(session: SessionDep) -> list[BookRead]:
+    """Return books with status 'reading', ordered by most recent status update (ascending).
+
+    Books that have been in the reading state the longest appear first.
+    Books with no status-update record fall to the end.
+    """
+    latest_sq = (
+        select(StatusUpdate.book_id, func.max(StatusUpdate.changed_at).label("latest_at"))
+        .group_by(StatusUpdate.book_id)
+        .subquery()
+    )
+    books = session.exec(
+        select(Book)
+        .join(Author, Book.author_id == Author.id, isouter=True)
+        .outerjoin(latest_sq, Book.id == latest_sq.c.book_id)
+        .where(Book.status == ReadingStatus.READING)
+        .order_by(latest_sq.c.latest_at.asc())
+    ).all()
+    return [_book_read(b) for b in books]
+
+
 @router.get("/{book_id}", response_model=BookRead)
 def get_book(book_id: int, session: SessionDep) -> BookRead:
     """Get a single book by its database ID."""
     book = session.get(Book, book_id)
+    if not book:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return _book_read(book)
+
+
+@router.patch("/{book_id}", response_model=BookRead)
+def update_book_fields(book_id: int, body: BookUpdate, session: SessionDep) -> BookRead:
+    """Partially update a book's metadata (title, author, isbn, etc.).
+
+    Only fields included in the request body are modified.
+    Use ``PATCH /{book_id}/status`` for status changes.
+    """
+    fields = body.model_dump(exclude_unset=True)
+
+    if "author_name" in fields:
+        author_name = fields.pop("author_name")
+        last_name, first_name, middle_name = parse_author_name(author_name)
+        author = get_or_create_author(
+            session,
+            last_name=last_name,
+            first_name=first_name,
+            middle_name=middle_name,
+        )
+        fields["author_id"] = author.id
+
+    book = update_book(session, book_id=book_id, fields=fields)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
     return _book_read(book)
@@ -169,6 +218,34 @@ def get_status_history(book_id: int, session: SessionDep) -> list[StatusUpdateRe
         .order_by(StatusUpdate.changed_at)
     ).all()
     return [StatusUpdateRead.model_validate(u) for u in updates]
+
+
+@router.patch("/{book_id}/status-history/{update_id}", response_model=StatusUpdateRead)
+def update_status_history_entry(
+    book_id: int, update_id: int, body: StatusUpdateUpdate, session: SessionDep
+) -> StatusUpdateRead:
+    """Edit before, after, or timestamp of a single status-history entry."""
+    entry = session.get(StatusUpdate, update_id)
+    if not entry or entry.book_id != book_id:
+        raise HTTPException(status_code=404, detail="Status update not found")
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(entry, field, value)
+    session.add(entry)
+    session.commit()
+    session.refresh(entry)
+    return StatusUpdateRead.model_validate(entry)
+
+
+@router.delete("/{book_id}/status-history/{update_id}", status_code=204)
+def delete_status_history_entry(
+    book_id: int, update_id: int, session: SessionDep
+) -> None:
+    """Remove a single status-history entry."""
+    entry = session.get(StatusUpdate, update_id)
+    if not entry or entry.book_id != book_id:
+        raise HTTPException(status_code=404, detail="Status update not found")
+    session.delete(entry)
+    session.commit()
 
 
 @router.delete("/{book_id}", status_code=204)

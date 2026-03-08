@@ -1,6 +1,6 @@
 """CRUD operations for the book catalog."""
 
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from sqlmodel import Session, select
 
@@ -114,6 +114,23 @@ def set_status(session: Session, book_id: int, status: ReadingStatus) -> Optiona
         session.add(book)
         session.commit()
         session.refresh(book)
+    return book
+
+
+def update_book(session: Session, book_id: int, fields: dict[str, Any]) -> Optional[Book]:
+    """Partially update a book's fields. Returns updated book or None if not found.
+
+    *fields* should only contain keys that were explicitly provided by the
+    caller (use ``model_dump(exclude_unset=True)`` on the request body).
+    """
+    book = session.get(Book, book_id)
+    if not book:
+        return None
+    for key, value in fields.items():
+        setattr(book, key, value)
+    session.add(book)
+    session.commit()
+    session.refresh(book)
     return book
 
 
