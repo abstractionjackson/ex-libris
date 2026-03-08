@@ -29,7 +29,7 @@ def search_open_library(
     except BookLookupError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return [
-        LookupResult(title=r.title, author=r.author, isbn=r.isbn, url=r.url)
+        LookupResult(title=r.title, author=r.author, isbn=r.isbn, url=r.url, cover_image_url=r.cover_image_url)
         for r in results
     ]
 
@@ -60,6 +60,7 @@ def get_work_details(
         published_year=work.published_year,
         page_count=work.page_count,
         url=work.url,
+        cover_image_url=work.cover_image_url,
     )
 
 

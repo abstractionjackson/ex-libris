@@ -49,6 +49,7 @@ class BookCreate(BaseModel):
     author_name: str
     isbn: Optional[str] = None
     open_library_url: Optional[str] = None
+    cover_image_url: Optional[str] = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
 
@@ -65,6 +66,7 @@ class BookUpdate(BaseModel):
     notes: Optional[str] = None
     tags: Optional[str] = None
     open_library_url: Optional[str] = None
+    cover_image_url: Optional[str] = None
 
 
 class BookStatusUpdate(BaseModel):
@@ -85,6 +87,7 @@ class BookRead(BaseModel):
     notes: Optional[str] = None
     tags: Optional[str] = None
     open_library_url: Optional[str] = None
+    cover_image_url: Optional[str] = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
 
@@ -103,6 +106,7 @@ class LookupResult(BaseModel):
     author: str
     isbn: Optional[str] = None
     url: str
+    cover_image_url: Optional[str] = None
 
 
 class WorkDetailsRead(BaseModel):
@@ -114,6 +118,7 @@ class WorkDetailsRead(BaseModel):
     published_year: Optional[int] = None
     page_count: Optional[int] = None
     url: str
+    cover_image_url: Optional[str] = None
 
 
 class ValidateUrlRequest(BaseModel):

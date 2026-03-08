@@ -18,17 +18,22 @@
   <!-- Content -->
   <template x-if="book">
     <div>
-      <hgroup style="margin-top:1rem; margin-bottom:1.5rem;">
-        <!-- VIEW mode title -->
-        <h1 x-show="!editing" x-text="book.title"></h1>
-        <!-- EDIT mode title -->
-        <input x-show="editing" type="text" x-model="draft.title"
-               style="font-size:1.75rem; font-weight:700; margin-bottom:.25rem;"
-               aria-label="Title" />
-        <p x-show="!editing" x-text="book.author ? 'by ' + book.author.display_name : 'Unknown author'"></p>
-        <input x-show="editing" type="text" x-model="draft.author_name"
-               placeholder="Author name" aria-label="Author" />
-      </hgroup>
+      <div style="margin-top:1rem; margin-bottom:1.5rem; display:flex; gap:1.25rem; align-items:flex-start;">
+        <!-- Cover thumbnail (view mode) -->
+        <img x-show="!editing && book.cover_image_url" :src="book.cover_image_url || ''" :alt="book.title + ' cover'"
+             style="display:block; width:80px; height:120px; object-fit:cover; border-radius:.375rem; flex-shrink:0;" />
+        <div style="flex:1; min-width:0;">
+          <!-- VIEW mode title -->
+          <h1 x-show="!editing" x-text="book.title" style="margin-bottom:.25rem;"></h1>
+          <!-- EDIT mode title -->
+          <input x-show="editing" type="text" x-model="draft.title"
+                 style="font-size:1.75rem; font-weight:700; margin-bottom:.25rem;"
+                 aria-label="Title" />
+          <p x-show="!editing" x-text="book.author ? 'by ' + book.author.display_name : 'Unknown author'" style="margin:0;"></p>
+          <input x-show="editing" type="text" x-model="draft.author_name"
+                 placeholder="Author name" aria-label="Author" />
+        </div>
+      </div>
 
       <!-- Edit / Save / Cancel toolbar -->
       <div style="display:flex; gap:.5rem; margin-bottom:1.5rem; flex-wrap:wrap;">
@@ -106,6 +111,12 @@
               Open Library URL
               <input type="url" x-model="draft.open_library_url" placeholder="https://openlibrary.org/works/…" />
             </label>
+            <label>
+              Cover image URL
+              <input type="url" x-model="draft.cover_image_url" placeholder="https://…" />
+            </label>
+            <img x-show="draft.cover_image_url" :src="draft.cover_image_url || ''" alt="Cover preview"
+                 style="display:block; height:120px; margin-top:.5rem; border-radius:.375rem; object-fit:cover;" />
           </div>
         </article>
 
@@ -261,6 +272,7 @@ function bookDetail(bookId) {
         notes:            this.book.notes            ?? '',
         tags:             this.book.tags             ?? '',
         open_library_url: this.book.open_library_url ?? '',
+        cover_image_url:  this.book.cover_image_url  ?? '',
       };
       this.saveError = null;
       this.editing   = true;

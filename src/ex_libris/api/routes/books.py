@@ -43,6 +43,7 @@ def _book_read(book: Book) -> BookRead:
         notes=book.notes,
         tags=book.tags,
         open_library_url=book.open_library_url,
+        cover_image_url=book.cover_image_url,
         published_year=book.published_year,
         page_count=book.page_count,
     )
@@ -134,6 +135,7 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
         author_id=db_author.id,  # type: ignore[arg-type]
         isbn=body.isbn,
         open_library_url=body.open_library_url,
+        cover_image_url=body.cover_image_url,
         published_year=body.published_year,
         page_count=body.page_count,
     )

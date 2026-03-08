@@ -10,6 +10,7 @@ from ex_libris.exceptions import BookLookupError
 
 _SEARCH_URL = "https://openlibrary.org/search.json"
 _WORK_BASE_URL = "https://openlibrary.org"
+_COVER_BASE_URL = "https://covers.openlibrary.org/b"
 
 # Matches https://openlibrary.org/works/OL<digits>W  (optional /slug and ?query)
 _WORK_URL_RE = re.compile(r"^https://openlibrary\.org/works/OL\d+W(/[^?#\s]*)?(\?[^\s#]*)?$")
@@ -24,6 +25,7 @@ class BookLookupResult:
     author: str
     isbn: str | None
     url: str
+    cover_image_url: str | None = None
 
 
 @dataclass
@@ -36,6 +38,7 @@ class WorkDetails:
     published_year: int | None
     page_count: int | None
     url: str
+    cover_image_url: str | None = None
 
 
 def lookup_book(title: str, author: str, timeout: float = 10.0) -> list[BookLookupResult]:
@@ -57,7 +60,7 @@ def lookup_book(title: str, author: str, timeout: float = 10.0) -> list[BookLook
         "title": title,
         "author": author,
         "language": "eng",
-        "fields": "key,title,author_name,isbn,first_publish_year",
+        "fields": "key,title,author_name,isbn,first_publish_year,cover_i",
         "limit": 5,
     }
 
@@ -76,13 +79,23 @@ def lookup_book(title: str, author: str, timeout: float = 10.0) -> list[BookLook
         url = f"{_WORK_BASE_URL}{key}" if key else _WORK_BASE_URL
         author_names: list[str] = doc.get("author_name", [])
         isbns: list[str] = doc.get("isbn", [])
+        isbn = isbns[0] if isbns else None
+
+        cover_i = doc.get("cover_i")
+        if cover_i:
+            cover_image_url: str | None = f"{_COVER_BASE_URL}/id/{cover_i}-M.jpg"
+        elif isbn:
+            cover_image_url = f"{_COVER_BASE_URL}/isbn/{isbn}-M.jpg"
+        else:
+            cover_image_url = None
 
         results.append(
             BookLookupResult(
                 title=doc.get("title", title),
                 author=", ".join(author_names) if author_names else author,
-                isbn=isbns[0] if isbns else None,
+                isbn=isbn,
                 url=url,
+                cover_image_url=cover_image_url,
             )
         )
 
@@ -154,6 +167,12 @@ def fetch_work_details(url: str, timeout: float = 10.0) -> WorkDetails:
     work_data: dict[str, Any] = work_resp.json()
     title: str = work_data.get("title", "")
 
+    # Build cover URL from the work's cover IDs (best-effort).
+    cover_ids: list[int] = work_data.get("covers", [])
+    cover_image_url: str | None = (
+        f"{_COVER_BASE_URL}/id/{cover_ids[0]}-M.jpg" if cover_ids else None
+    )
+
     # 2. Resolve author display names.
     author_refs: list[dict[str, Any]] = work_data.get("authors", [])
     author_names: list[str] = []
@@ -205,4 +224,5 @@ def fetch_work_details(url: str, timeout: float = 10.0) -> WorkDetails:
         published_year=published_year,
         page_count=page_count,
         url=canonical_url,
+        cover_image_url=cover_image_url,
     )

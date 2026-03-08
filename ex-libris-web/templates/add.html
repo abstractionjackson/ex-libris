@@ -100,6 +100,12 @@
             <input type="number" x-model="pages" placeholder="e.g. 412" min="1" />
           </label>
         </div>
+        <label>
+          Cover image URL
+          <input type="url" x-model="coverImageUrl" placeholder="https://…" />
+        </label>
+        <img x-show="coverImageUrl" :src="coverImageUrl" alt="Cover preview"
+             style="display:block; height:120px; margin-top:.5rem; border-radius:.375rem; object-fit:cover;" />
       </div>
     </details>
 
@@ -119,6 +125,7 @@ function addBook() {
     author:        '',
     isbn:          '',
     olUrl:         '',
+    coverImageUrl: '',
     year:          '',
     pages:         '',
     lookupResults: [],
@@ -164,6 +171,7 @@ function addBook() {
       this.olUrl         = work.url    || result.url    || '';
       this.year          = work.published_year ? String(work.published_year) : '';
       this.pages         = work.page_count     ? String(work.page_count)     : '';
+      this.coverImageUrl = work.cover_image_url || result.cover_image_url || '';
       this.lookupResults = [];
       this.lookupDone    = false;
       this.prefilled     = true;
@@ -173,10 +181,11 @@ function addBook() {
       this.submitting = true;
       this.error      = null;
       const payload = { title: this.title, author_name: this.author };
-      if (this.isbn.trim())  payload.isbn              = this.isbn.trim();
-      if (this.olUrl.trim()) payload.open_library_url  = this.olUrl.trim();
-      if (this.year)         payload.published_year    = parseInt(this.year);
-      if (this.pages)        payload.page_count        = parseInt(this.pages);
+      if (this.isbn.trim())           payload.isbn              = this.isbn.trim();
+      if (this.olUrl.trim())          payload.open_library_url  = this.olUrl.trim();
+      if (this.coverImageUrl.trim())  payload.cover_image_url   = this.coverImageUrl.trim();
+      if (this.year)                  payload.published_year    = parseInt(this.year);
+      if (this.pages)                 payload.page_count        = parseInt(this.pages);
       try {
         const resp = await fetch(`${API_URL}/books`, {
           method:  'POST',

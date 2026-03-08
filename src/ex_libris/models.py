@@ -40,6 +40,7 @@ class Book(SQLModel, table=True):
     author_id: Optional[int] = Field(default=None, foreign_key="author.id", index=True)
     isbn: Optional[str] = Field(default=None, unique=True)
     open_library_url: Optional[str] = Field(default=None)
+    cover_image_url: Optional[str] = Field(default=None)
     published_year: Optional[int] = Field(default=None)
     page_count: Optional[int] = Field(default=None)
     status: ReadingStatus = Field(default=ReadingStatus.TO_READ)

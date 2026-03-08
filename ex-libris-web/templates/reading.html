@@ -30,10 +30,17 @@
     <template x-for="book in books" :key="book.id">
       <article style="margin-bottom:1.5rem;">
         <header style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
-          <div>
-            <a :href="'/books/' + book.id" style="font-size:1.15rem; font-weight:600;" x-text="book.title"></a>
-            <div style="color:var(--pico-muted-color); font-size:.9rem; margin-top:.15rem;"
-                 x-text="book.author ? book.author.display_name : '—'"></div>
+          <div style="display:flex; gap:1rem; align-items:flex-start;">
+            <!-- Cover thumbnail -->
+            <template x-if="book.cover_image_url">
+              <img :src="book.cover_image_url" :alt="book.title + ' cover'"
+                   style="width:56px; height:80px; object-fit:cover; border-radius:.25rem; flex-shrink:0;" />
+            </template>
+            <div>
+              <a :href="'/books/' + book.id" style="font-size:1.15rem; font-weight:600;" x-text="book.title"></a>
+              <div style="color:var(--pico-muted-color); font-size:.9rem; margin-top:.15rem;"
+                   x-text="book.author ? book.author.display_name : '—'"></div>
+            </div>
           </div>
           <div style="display:flex; gap:.5rem; align-items:center; flex-shrink:0;">
             <small style="color:var(--pico-muted-color);"

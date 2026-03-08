@@ -1,10 +1,20 @@
 """Database engine and session management."""
 
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
 DATABASE_URL = "sqlite:///ex_libris.db"
 
 engine = create_engine(DATABASE_URL, echo=False)
+
+
+@event.listens_for(Engine, "connect")
+def _set_sqlite_pragma(dbapi_connection: object, _connection_record: object) -> None:
+    """Enable SQLite foreign-key enforcement on every new connection."""
+    cursor = dbapi_connection.cursor()  # type: ignore[union-attr]
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
 
 
 def init_db() -> None:

@@ -44,6 +44,7 @@ def add_book(
     author_id: int,
     isbn: Optional[str] = None,
     open_library_url: Optional[str] = None,
+    cover_image_url: Optional[str] = None,
     published_year: Optional[int] = None,
     page_count: Optional[int] = None,
 ) -> Book:
@@ -53,6 +54,7 @@ def add_book(
         author_id=author_id,
         isbn=isbn,
         open_library_url=open_library_url,
+        cover_image_url=cover_image_url,
         published_year=published_year,
         page_count=page_count,
     )
@@ -135,11 +137,27 @@ def update_book(session: Session, book_id: int, fields: dict[str, Any]) -> Optio
 
 
 def remove_book(session: Session, title: str) -> bool:
-    """Remove a book by title. Returns True if deleted, False if not found."""
+    """Remove a book by title. Returns True if deleted, False if not found.
+
+    Also deletes the author record if no other books reference it (orphan cleanup).
+    StatusUpdates are removed automatically via the ORM cascade.
+    """
     book = session.exec(select(Book).where(Book.title == title)).first()
-    if book:
-        session.delete(book)
-        session.commit()
-        return True
-    return False
+    if not book:
+        return False
+    author_id = book.author_id
+    session.delete(book)
+    session.flush()  # apply delete before checking author
+
+    if author_id is not None:
+        remaining = session.exec(
+            select(Book).where(Book.author_id == author_id)
+        ).first()
+        if remaining is None:
+            author = session.get(Author, author_id)
+            if author:
+                session.delete(author)
+
+    session.commit()
+    return True
 
