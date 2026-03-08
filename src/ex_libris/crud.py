@@ -4,7 +4,7 @@ from typing import Optional, Sequence
 
 from sqlmodel import Session, select
 
-from ex_libris.models import Author, Book, ReadingStatus
+from ex_libris.models import Author, Book, ReadingStatus, StatusUpdate
 from ex_libris.utils import parse_author_name
 
 
@@ -98,10 +98,18 @@ def search_books(session: Session, query: str) -> Sequence[Book]:
     return session.exec(statement).all()
 
 
-def set_status(session: Session, title: str, status: ReadingStatus) -> Optional[Book]:
-    """Update the reading status of a book by title."""
-    book = session.exec(select(Book).where(Book.title == title)).first()
-    if book:
+def set_status(session: Session, book_id: int, status: ReadingStatus) -> Optional[Book]:
+    """Update the reading status of a book by ID, recording the change.
+
+    Returns ``None`` if no book with *book_id* exists.  If the status is
+    unchanged no ``StatusUpdate`` row is written.
+    """
+    book = session.get(Book, book_id)
+    if book is None:
+        return None
+    if book.status != status:
+        update = StatusUpdate(book_id=book_id, before=book.status, after=status)
+        session.add(update)
         book.status = status
         session.add(book)
         session.commit()

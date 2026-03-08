@@ -149,14 +149,38 @@ def test_search_books_by_title(session):
 
 
 def test_set_status(session):
-    _add_dune(session)
-    book = set_status(session, title="Dune", status=ReadingStatus.READ)
-    assert book is not None
-    assert book.status == ReadingStatus.READ
+    book = _add_dune(session)
+    updated = set_status(session, book_id=book.id, status=ReadingStatus.READ)  # type: ignore[arg-type]
+    assert updated is not None
+    assert updated.status == ReadingStatus.READ
+
+
+def test_set_status_records_status_update(session):
+    from sqlmodel import select
+
+    from ex_libris.models import StatusUpdate
+
+    book = _add_dune(session)
+    set_status(session, book_id=book.id, status=ReadingStatus.READ)  # type: ignore[arg-type]
+    updates = session.exec(select(StatusUpdate).where(StatusUpdate.book_id == book.id)).all()
+    assert len(updates) == 1
+    assert updates[0].before == ReadingStatus.TO_READ
+    assert updates[0].after == ReadingStatus.READ
+
+
+def test_set_status_no_duplicate_update_when_unchanged(session):
+    from sqlmodel import select
+
+    from ex_libris.models import StatusUpdate
+
+    book = _add_dune(session)
+    set_status(session, book_id=book.id, status=ReadingStatus.TO_READ)  # type: ignore[arg-type]
+    updates = session.exec(select(StatusUpdate).where(StatusUpdate.book_id == book.id)).all()
+    assert len(updates) == 0
 
 
 def test_set_status_not_found(session):
-    result = set_status(session, title="Unknown", status=ReadingStatus.READ)
+    result = set_status(session, book_id=9999, status=ReadingStatus.READ)
     assert result is None
 
 

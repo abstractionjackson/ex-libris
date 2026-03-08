@@ -1,5 +1,6 @@
 """Pydantic request and response schemas for the ex-libris API."""
 
+from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel
@@ -111,3 +112,20 @@ class ValidateUrlResponse(BaseModel):
     """Response from the URL validation endpoint."""
 
     url: str
+
+
+# ---------------------------------------------------------------------------
+# Status history schemas
+# ---------------------------------------------------------------------------
+
+
+class StatusUpdateRead(BaseModel):
+    """A single reading-status change event for a book."""
+
+    id: int
+    book_id: int
+    changed_at: datetime
+    before: ReadingStatus
+    after: ReadingStatus
+
+    model_config = {"from_attributes": True}

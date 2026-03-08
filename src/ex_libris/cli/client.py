@@ -99,9 +99,9 @@ class ExLibrisClient:
         resp = self._get("/books", title=title, author=author)
         return [BookRead(**b) for b in resp.json()]
 
-    def search_books(self, query: str) -> list[BookRead]:
-        """Full-text search across titles and author names."""
-        resp = self._get("/books/search", q=query)
+    def search_books(self, query: str, min_score: int = 60) -> list[BookRead]:
+        """Full-text fuzzy search across titles and author names."""
+        resp = self._get("/books/search", q=query, min_score=min_score)
         return [BookRead(**b) for b in resp.json()]
 
     def create_book(

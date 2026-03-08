@@ -6,9 +6,9 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlmodel import select
 
 from ex_libris.api.deps import SessionDep
-from ex_libris.api.schemas import AuthorRead, BookCreate, BookRead, BookStatusUpdate
+from ex_libris.api.schemas import AuthorRead, BookCreate, BookRead, BookStatusUpdate, StatusUpdateRead
 from ex_libris.crud import add_book, get_or_create_author, remove_book, set_status
-from ex_libris.models import Author, Book
+from ex_libris.models import Author, Book, StatusUpdate
 from ex_libris.utils import format_author_name, parse_author_name
 
 router = APIRouter()
@@ -56,21 +56,44 @@ def _book_read(book: Book) -> BookRead:
 def search_books(
     session: SessionDep,
     q: str = Query(..., description="Search term (title or author name)"),
+    min_score: int = Query(
+        60,
+        ge=0,
+        le=100,
+        description="Minimum fuzzy-match score (0–100). Lower values return more results.",
+    ),
 ) -> list[BookRead]:
-    """Full-text search across book titles and author name components."""
-    pattern = f"%{q.lower()}%"
-    statement = (
-        select(Book)
-        .join(Author, Book.author_id == Author.id, isouter=True)
-        .where(
-            Book.title.ilike(pattern)  # type: ignore[union-attr]
-            | Author.last_name.ilike(pattern)  # type: ignore[union-attr]
-            | Author.first_name.ilike(pattern)  # type: ignore[union-attr]
-            | Author.middle_name.ilike(pattern)  # type: ignore[union-attr]
+    """Fuzzy search across book titles and author names.
+
+    Uses token-set ratio scoring so word order does not matter and minor
+    typos are tolerated.  Results are ranked by relevance (highest score
+    first) and filtered by *min_score*.
+    """
+    from rapidfuzz import fuzz  # noqa: PLC0415
+
+    all_books = session.exec(
+        select(Book).join(Author, Book.author_id == Author.id, isouter=True)
+    ).all()
+
+    scored: list[tuple[int, Book]] = []
+    for book in all_books:
+        author_str = (
+            format_author_name(book.author.last_name, book.author.first_name, book.author.middle_name)
+            if book.author
+            else ""
         )
-    )
-    books = session.exec(statement).all()
-    return [_book_read(b) for b in books]
+        # Score against title, author, and combined string individually then take the max,
+        # so "Herbert" matches even when the query doesn't include the title.
+        score = max(
+            fuzz.WRatio(q, book.title),
+            fuzz.WRatio(q, author_str),
+            fuzz.token_set_ratio(q, f"{book.title} {author_str}"),
+        )
+        if score >= min_score:
+            scored.append((score, book))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [_book_read(b) for _, b in scored]
 
 
 @router.get("", response_model=list[BookRead])
@@ -129,13 +152,23 @@ def get_book(book_id: int, session: SessionDep) -> BookRead:
 @router.patch("/{book_id}/status", response_model=BookRead)
 def update_status(book_id: int, body: BookStatusUpdate, session: SessionDep) -> BookRead:
     """Update the reading status of a book."""
-    book = session.get(Book, book_id)
-    if not book:
-        raise HTTPException(status_code=404, detail="Book not found")
-    book = set_status(session, title=book.title, status=body.status)
+    book = set_status(session, book_id=book_id, status=body.status)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
     return _book_read(book)
+
+
+@router.get("/{book_id}/status-history", response_model=list[StatusUpdateRead])
+def get_status_history(book_id: int, session: SessionDep) -> list[StatusUpdateRead]:
+    """Return the full status-change history for a book, oldest first."""
+    if not session.get(Book, book_id):
+        raise HTTPException(status_code=404, detail="Book not found")
+    updates = session.exec(
+        select(StatusUpdate)
+        .where(StatusUpdate.book_id == book_id)
+        .order_by(StatusUpdate.changed_at)
+    ).all()
+    return [StatusUpdateRead.model_validate(u) for u in updates]
 
 
 @router.delete("/{book_id}", status_code=204)

@@ -1,5 +1,6 @@
 """Data models for ex-libris."""
 
+from datetime import datetime, timezone
 from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar, Optional
 
@@ -47,3 +48,19 @@ class Book(SQLModel, table=True):
     tags: Optional[str] = Field(default=None)  # comma-separated
 
     author: Optional[Author] = Relationship(back_populates="books")
+    status_updates: list["StatusUpdate"] = Relationship(
+        back_populates="book",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class StatusUpdate(SQLModel, table=True):
+    """Records a single reading-status change for a book."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    book_id: int = Field(foreign_key="book.id", index=True)
+    changed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    before: ReadingStatus
+    after: ReadingStatus
+
+    book: Optional[Book] = Relationship(back_populates="status_updates")

@@ -14,7 +14,7 @@ from rich.table import Table
 
 from ex_libris import __version__
 from ex_libris.api.schemas import AuthorRead, BookRead
-from ex_libris.client import ExLibrisClient
+from ex_libris.cli.client import ExLibrisClient
 from ex_libris.exceptions import ExLibrisError
 from ex_libris.models import ReadingStatus
 
@@ -225,11 +225,16 @@ def list_cmd() -> None:
 
 
 @app.command()
-def search(query: str = typer.Argument(..., help="Search term (title or author)")) -> None:
-    """Search books by title or author."""
+def search(
+    query: str = typer.Argument(..., help="Search term (title or author)"),
+    min_score: int = typer.Option(
+        60, "--min-score", "-s", min=0, max=100, help="Minimum fuzzy-match score (0–100)"
+    ),
+) -> None:
+    """Search books by title or author (fuzzy — typos tolerated)."""
     client = _client()
     try:
-        books = client.search_books(query)
+        books = client.search_books(query, min_score=min_score)
     except ExLibrisError as exc:
         console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
