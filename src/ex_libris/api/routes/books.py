@@ -185,14 +185,15 @@ def update_book_fields(book_id: int, body: BookUpdate, session: SessionDep) -> B
 
     if "author_name" in fields:
         author_name = fields.pop("author_name")
-        last_name, first_name, middle_name = parse_author_name(author_name)
-        author = get_or_create_author(
-            session,
-            last_name=last_name,
-            first_name=first_name,
-            middle_name=middle_name,
-        )
-        fields["author_id"] = author.id
+        if author_name is not None:
+            last_name, first_name, middle_name = parse_author_name(author_name)
+            author = get_or_create_author(
+                session,
+                last_name=last_name,
+                first_name=first_name,
+                middle_name=middle_name,
+            )
+            fields["author_id"] = author.id
 
     book = update_book(session, book_id=book_id, fields=fields)
     if not book:
@@ -256,6 +257,6 @@ def delete_book(book_id: int, session: SessionDep) -> None:
     book = session.get(Book, book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
-    removed = remove_book(session, title=book.title)
+    removed = remove_book(session, book_id=book_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Book not found")

@@ -185,13 +185,13 @@ def test_set_status_not_found(session):
 
 
 def test_remove_book(session):
-    _add_dune(session)
-    deleted = remove_book(session, title="Dune")
+    book = _add_dune(session)
+    deleted = remove_book(session, book_id=book.id)
     assert deleted is True
     assert list_books(session) == []
 
 
 def test_remove_book_not_found(session):
-    result = remove_book(session, title="Ghost Book")
+    result = remove_book(session, book_id=99999)
     assert result is False
 

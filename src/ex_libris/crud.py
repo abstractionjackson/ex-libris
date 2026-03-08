@@ -136,13 +136,13 @@ def update_book(session: Session, book_id: int, fields: dict[str, Any]) -> Optio
     return book
 
 
-def remove_book(session: Session, title: str) -> bool:
-    """Remove a book by title. Returns True if deleted, False if not found.
+def remove_book(session: Session, book_id: int) -> bool:
+    """Remove a book by ID. Returns True if deleted, False if not found.
 
     Also deletes the author record if no other books reference it (orphan cleanup).
     StatusUpdates are removed automatically via the ORM cascade.
     """
-    book = session.exec(select(Book).where(Book.title == title)).first()
+    book = session.get(Book, book_id)
     if not book:
         return False
     author_id = book.author_id
