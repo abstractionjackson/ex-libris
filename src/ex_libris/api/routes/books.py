@@ -7,9 +7,18 @@ from sqlalchemy import func
 from sqlmodel import select
 
 from ex_libris.api.deps import SessionDep
-from ex_libris.api.schemas import AuthorRead, BookCreate, BookRead, BookStatusUpdate, BookUpdate, StatusUpdateRead, StatusUpdateUpdate
+from ex_libris.api.schemas import (
+    AuthorRead,
+    BookCreate,
+    BookRead,
+    BookStatusUpdate,
+    BookUpdate,
+    StatusUpdateRead,
+    StatusUpdateUpdate,
+    TagRead,
+)
 from ex_libris.crud import add_book, get_or_create_author, remove_book, set_status, update_book
-from ex_libris.models import Author, Book, ReadingStatus, StatusUpdate
+from ex_libris.models import Author, Book, ReadingStatus, StatusUpdate, Tag
 from ex_libris.utils import format_author_name, parse_author_name
 
 router = APIRouter()
@@ -41,11 +50,13 @@ def _book_read(book: Book) -> BookRead:
         status=book.status,
         rating=book.rating,
         notes=book.notes,
-        tags=book.tags,
+        category_id=book.category_id,
+        tags=[TagRead(id=t.id, name=t.name) for t in book.tags],  # type: ignore[arg-type]
         open_library_url=book.open_library_url,
         cover_image_url=book.cover_image_url,
         published_year=book.published_year,
         page_count=book.page_count,
+        format=book.format,
     )
 
 
@@ -138,7 +149,15 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
         cover_image_url=body.cover_image_url,
         published_year=body.published_year,
         page_count=body.page_count,
+        category_id=body.category_id,
+        format=body.format.value if body.format else None,
     )
+    if body.tag_ids:
+        tags = list(session.exec(select(Tag).where(Tag.id.in_(body.tag_ids))).all())  # type: ignore[attr-defined]
+        book.tags = tags
+        session.add(book)
+        session.commit()
+        session.refresh(book)
     session.refresh(book)
     return _book_read(book)
 
@@ -183,6 +202,9 @@ def update_book_fields(book_id: int, body: BookUpdate, session: SessionDep) -> B
     """
     fields = body.model_dump(exclude_unset=True)
 
+    # Handle tag_ids separately (relationship, not a column)
+    tag_ids = fields.pop("tag_ids", None)
+
     if "author_name" in fields:
         author_name = fields.pop("author_name")
         if author_name is not None:
@@ -198,6 +220,14 @@ def update_book_fields(book_id: int, body: BookUpdate, session: SessionDep) -> B
     book = update_book(session, book_id=book_id, fields=fields)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
+
+    if tag_ids is not None:
+        tags = list(session.exec(select(Tag).where(Tag.id.in_(tag_ids))).all())  # type: ignore[attr-defined]
+        book.tags = tags
+        session.add(book)
+        session.commit()
+        session.refresh(book)
+
     return _book_read(book)
 
 

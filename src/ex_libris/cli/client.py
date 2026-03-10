@@ -9,7 +9,6 @@ from ex_libris.api.schemas import (
     AuthorRead,
     BookRead,
     LookupResult,
-    ValidateUrlRequest,
     WorkDetailsRead,
 )
 from ex_libris.exceptions import ExLibrisError

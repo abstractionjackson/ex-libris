@@ -5,9 +5,14 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from ex_libris.api.deps import get_session
+from ex_libris.api.deps import get_current_user, get_session
 from ex_libris.api.main import app
 from ex_libris.crud import add_book, get_or_create_author
+from ex_libris.models import User
+
+
+def _fake_user() -> User:
+    return User(id=1, username="testadmin", hashed_password="x")
 
 
 @pytest.fixture(name="session")
@@ -25,12 +30,13 @@ def session_fixture() -> Session:
 
 @pytest.fixture(name="client")
 def client_fixture(session: Session) -> TestClient:
-    """TestClient with the DB session overridden to use in-memory SQLite."""
+    """TestClient with DB session and auth overridden."""
 
     def override_session():
         yield session
 
     app.dependency_overrides[get_session] = override_session
+    app.dependency_overrides[get_current_user] = _fake_user
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

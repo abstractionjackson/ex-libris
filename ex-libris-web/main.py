@@ -19,11 +19,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 app = FastAPI(title="ex-libris web")
 
 _HERE = Path(__file__).parent
+app.mount("/components", StaticFiles(directory=str(_HERE / "components")), name="components")
+app.mount("/static", StaticFiles(directory=str(_HERE / "static")), name="static")
 templates = Jinja2Templates(directory=str(_HERE / "templates"))
 
 # Injected into every template so client-side JS knows where the API lives.
@@ -32,14 +35,14 @@ templates.env.globals["api_url"] = os.environ.get(
 ).rstrip("/")
 
 
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request) -> HTMLResponse:
+    """Login / first-run setup page."""
+    return templates.TemplateResponse("login.html", {"request": request})
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request) -> HTMLResponse:
-    """Currently reading — books in progress, ordered by time in that state."""
-    return templates.TemplateResponse("reading.html", {"request": request})
-
-
-@app.get("/library", response_class=HTMLResponse)
-async def library_page(request: Request) -> HTMLResponse:
     """Full library — book list rendered client-side."""
     return templates.TemplateResponse("index.html", {"request": request})
 
@@ -48,6 +51,24 @@ async def library_page(request: Request) -> HTMLResponse:
 async def add_page(request: Request) -> HTMLResponse:
     """Add book form — submission goes directly to the REST API."""
     return templates.TemplateResponse("add.html", {"request": request})
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page(request: Request) -> HTMLResponse:
+    """Admin landing page."""
+    return templates.TemplateResponse("admin.html", {"request": request})
+
+
+@app.get("/admin/categories", response_class=HTMLResponse)
+async def admin_categories_page(request: Request) -> HTMLResponse:
+    """Admin — category management."""
+    return templates.TemplateResponse("admin_categories.html", {"request": request})
+
+
+@app.get("/admin/tags", response_class=HTMLResponse)
+async def admin_tags_page(request: Request) -> HTMLResponse:
+    """Admin — tag management."""
+    return templates.TemplateResponse("admin_tags.html", {"request": request})
 
 
 @app.get("/books/{book_id}", response_class=HTMLResponse)

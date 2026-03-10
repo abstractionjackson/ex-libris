@@ -47,9 +47,11 @@ def add_book(
     cover_image_url: Optional[str] = None,
     published_year: Optional[int] = None,
     page_count: Optional[int] = None,
+    category_id: Optional[int] = None,
+    format: Optional[str] = None,
 ) -> Book:
     """Add a new book to the catalog."""
-    book = Book(
+    kwargs: dict[str, Any] = dict(
         title=title,
         author_id=author_id,
         isbn=isbn,
@@ -57,7 +59,11 @@ def add_book(
         cover_image_url=cover_image_url,
         published_year=published_year,
         page_count=page_count,
+        category_id=category_id,
     )
+    if format is not None:
+        kwargs["format"] = format
+    book = Book(**kwargs)
     session.add(book)
     session.commit()
     session.refresh(book)

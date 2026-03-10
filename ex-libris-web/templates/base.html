@@ -9,6 +9,10 @@
     rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
   />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/@mdi/font@latest/css/materialdesignicons.min.css"
+  />
 
   <style>
     /* ── Status badges ─────────────────────────────────────────── */
@@ -59,6 +63,40 @@
   </style>
   <!-- Expose API base URL to client-side JS -->
   <script>window.API_URL = "{{ api_url }}";</script>
+  <script>
+    // ── Auth guard ──────────────────────────────────────────────────────────
+    // Redirect to /login if no token found. Runs before Alpine initialises.
+    (function () {
+      if (window.location.pathname === '/login') return;
+      const token = localStorage.getItem('ex_libris_token');
+      if (!token) {
+        sessionStorage.setItem('ex_libris_redirect', window.location.pathname);
+        window.location.replace('/login');
+      }
+    })();
+
+    // ── authFetch helper ────────────────────────────────────────────────────
+    // Drop-in replacement for fetch() that attaches the JWT and handles 401s.
+    window.authFetch = function (url, options = {}) {
+      const token = localStorage.getItem('ex_libris_token');
+      const headers = Object.assign({}, options.headers || {});
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      return fetch(url, Object.assign({}, options, { headers })).then(resp => {
+        if (resp.status === 401) {
+          localStorage.removeItem('ex_libris_token');
+          sessionStorage.setItem('ex_libris_redirect', window.location.pathname);
+          window.location.replace('/login');
+        }
+        return resp;
+      });
+    };
+
+    // ── Logout ──────────────────────────────────────────────────────────────
+    window.logout = function () {
+      localStorage.removeItem('ex_libris_token');
+      window.location.replace('/login');
+    };
+  </script>
 </head>
 <body>
 
@@ -66,13 +104,19 @@
   <nav class="container">
     <ul>
       <li>
-        <a href="/" style="font-weight:700;font-size:1.15rem;text-decoration:none;">
-          📚 ex-libris
+        <a href="/" style="font-weight:700;font-size:1.15rem;text-decoration:none;display:inline-flex;align-items:center;gap:.5rem;">
+          <img src="/static/branding.png" alt="ex-libris logo" style="height:2rem;width:auto;" />
         </a>
       </li>
     </ul>
     <ul>
-      <li><a href="/library">Library</a></li>
+      <li><a href="/">Library</a></li>
+      <li><a href="/admin">Admin</a></li>
+      <li>
+        <button onclick="logout()" class="action-btn" style="background:none; border:1px solid var(--pico-muted-border-color); color:var(--pico-muted-color);">
+          <i class="mdi mdi-logout"></i> Sign out
+        </button>
+      </li>
     </ul>
   </nav>
 </header>

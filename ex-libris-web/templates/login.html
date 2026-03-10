@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign In — ex-libris</title>
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@latest/css/materialdesignicons.min.css" />
+
+  <style>
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    main { width: 100%; max-width: 420px; }
+    .logo-wrap { text-align: center; margin-bottom: 1.5rem; }
+    .logo-wrap img { height: 3rem; width: auto; }
+    .error-msg { color: var(--pico-del-color); font-size: .875rem; margin: -.5rem 0 .75rem; }
+  </style>
+  <script>window.API_URL = "{{ api_url }}";</script>
+</head>
+<body>
+<main x-data="loginPage()" x-init="init()">
+
+  <div class="logo-wrap">
+    <a href="/"><img src="/static/branding.png" alt="ex-libris" /></a>
+  </div>
+
+  <article>
+    <!-- SETUP MODE — first run, no account yet -->
+    <template x-if="mode === 'setup'">
+      <div>
+        <hgroup style="margin-bottom:1.25rem;">
+          <h2>Welcome to ex-libris</h2>
+          <p>Create your admin account to get started.</p>
+        </hgroup>
+        <form @submit.prevent="doSetup()">
+          <label>
+            Username
+            <input type="text" x-model="username" autocomplete="username" required autofocus />
+          </label>
+          <label>
+            Password
+            <input type="password" x-model="password" autocomplete="new-password" required />
+          </label>
+          <p class="error-msg" x-show="error" x-text="error"></p>
+          <button type="submit" :aria-busy="busy" :disabled="busy" style="width:100%;">
+            Create Account
+          </button>
+        </form>
+      </div>
+    </template>
+
+    <!-- LOGIN MODE — account exists -->
+    <template x-if="mode === 'login'">
+      <div>
+        <hgroup style="margin-bottom:1.25rem;">
+          <h2>Sign In</h2>
+          <p>Enter your credentials to access your library.</p>
+        </hgroup>
+        <form @submit.prevent="doLogin()">
+          <label>
+            Username
+            <input type="text" x-model="username" autocomplete="username" required autofocus />
+          </label>
+          <label>
+            Password
+            <input type="password" x-model="password" autocomplete="current-password" required />
+          </label>
+          <p class="error-msg" x-show="error" x-text="error"></p>
+          <button type="submit" :aria-busy="busy" :disabled="busy" style="width:100%;">
+            Sign In
+          </button>
+        </form>
+      </div>
+    </template>
+
+    <!-- CHECKING STATE -->
+    <template x-if="mode === 'checking'">
+      <p aria-busy="true" style="text-align:center; color:var(--pico-muted-color);">Loading…</p>
+    </template>
+  </article>
+
+</main>
+
+<script src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js" defer></script>
+<script>
+function loginPage() {
+  return {
+    mode:     'checking',  // 'checking' | 'setup' | 'login'
+    username: '',
+    password: '',
+    busy:     false,
+    error:    null,
+
+    async init() {
+      // If already logged in, go straight to the app.
+      if (localStorage.getItem('ex_libris_token')) {
+        const ok = await this._verifyToken(localStorage.getItem('ex_libris_token'));
+        if (ok) { window.location.replace('/'); return; }
+        localStorage.removeItem('ex_libris_token');
+      }
+      // Determine whether first-run setup is needed.
+      try {
+        const resp = await fetch(`${API_URL}/auth/setup-required`);
+        const data = await resp.json();
+        this.mode = data.setup_required ? 'setup' : 'login';
+      } catch {
+        this.mode = 'login';
+      }
+    },
+
+    async _verifyToken(token) {
+      try {
+        const r = await fetch(`${API_URL}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        return r.ok;
+      } catch {
+        return false;
+      }
+    },
+
+    async doSetup() {
+      this.busy  = true;
+      this.error = null;
+      try {
+        const resp = await fetch(`${API_URL}/auth/setup`, {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ username: this.username, password: this.password }),
+        });
+        if (!resp.ok) {
+          const d = await resp.json().catch(() => ({}));
+          throw new Error(d.detail || 'Setup failed.');
+        }
+        const { access_token } = await resp.json();
+        localStorage.setItem('ex_libris_token', access_token);
+        window.location.replace('/');
+      } catch (e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async doLogin() {
+      this.busy  = true;
+      this.error = null;
+      try {
+        const resp = await fetch(`${API_URL}/auth/login`, {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ username: this.username, password: this.password }),
+        });
+        if (!resp.ok) {
+          throw new Error('Incorrect username or password.');
+        }
+        const { access_token } = await resp.json();
+        localStorage.setItem('ex_libris_token', access_token);
+        // Redirect to original destination if set, else home.
+        const dest = sessionStorage.getItem('ex_libris_redirect') || '/';
+        sessionStorage.removeItem('ex_libris_redirect');
+        window.location.replace(dest);
+      } catch (e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+  };
+}
+</script>
+</body>
+</html>

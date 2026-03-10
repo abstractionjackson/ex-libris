@@ -5,8 +5,7 @@ from typing import Optional
 
 from pydantic import BaseModel
 
-from ex_libris.models import ReadingStatus
-
+from ex_libris.models import BookFormat, ReadingStatus
 
 # ---------------------------------------------------------------------------
 # Author schemas
@@ -34,6 +33,26 @@ class AuthorRead(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Tag schemas
+# ---------------------------------------------------------------------------
+
+
+class TagRead(BaseModel):
+    """Tag representation returned by the API."""
+
+    id: int
+    name: str
+
+    model_config = {"from_attributes": True}
+
+
+class TagCreate(BaseModel):
+    """Request body for creating a tag."""
+
+    name: str
+
+
+# ---------------------------------------------------------------------------
 # Book schemas
 # ---------------------------------------------------------------------------
 
@@ -52,6 +71,9 @@ class BookCreate(BaseModel):
     cover_image_url: Optional[str] = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
+    category_id: Optional[int] = None
+    tag_ids: Optional[list[int]] = None
+    format: BookFormat = BookFormat.BOOK
 
 
 class BookUpdate(BaseModel):
@@ -64,9 +86,11 @@ class BookUpdate(BaseModel):
     page_count: Optional[int] = None
     rating: Optional[int] = None
     notes: Optional[str] = None
-    tags: Optional[str] = None
+    category_id: Optional[int] = None
+    tag_ids: Optional[list[int]] = None
     open_library_url: Optional[str] = None
     cover_image_url: Optional[str] = None
+    format: Optional[BookFormat] = None
 
 
 class BookStatusUpdate(BaseModel):
@@ -83,9 +107,11 @@ class BookRead(BaseModel):
     author: Optional[AuthorRead] = None
     isbn: Optional[str] = None
     status: ReadingStatus
+    format: BookFormat = BookFormat.BOOK
     rating: Optional[int] = None
     notes: Optional[str] = None
-    tags: Optional[str] = None
+    category_id: Optional[int] = None
+    tags: list[TagRead] = []
     open_library_url: Optional[str] = None
     cover_image_url: Optional[str] = None
     published_year: Optional[int] = None
@@ -156,3 +182,29 @@ class StatusUpdateUpdate(BaseModel):
     before: Optional[ReadingStatus] = None
     after: Optional[ReadingStatus] = None
     changed_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------------------
+# Category schemas
+# ---------------------------------------------------------------------------
+
+
+class CategoryRead(BaseModel):
+    """Category representation returned by the API."""
+
+    id: int
+    name: str
+
+    model_config = {"from_attributes": True}
+
+
+class CategoryCreate(BaseModel):
+    """Request body for creating a category."""
+
+    name: str
+
+
+class CategoryUpdate(BaseModel):
+    """Request body for updating a category."""
+
+    name: str

@@ -9,10 +9,14 @@
 - Add, search, and remove books by title or author
 - Look up books from [Open Library](https://openlibrary.org) — auto-fills title, author, ISBN, year, page count, and cover image
 - Track reading status: `to-read`, `reading`, `read` with full change history
-- Edit book metadata: title, author, ISBN, rating, notes, tags, cover image
+- Edit book metadata: title, author, ISBN, rating, notes, cover image, format, and category
 - Cover image thumbnails fetched automatically from Open Library
-- Tag books and add personal notes and ratings (1–5 stars)
+- Format tracking: `Book` or `Audiobook`
+- Hierarchical categories — organize books into a tree of user-defined categories
+- Tag books with freeform labels via a dedicated `tags` table (many-to-many)
+- Add personal notes and ratings (1–5 stars)
 - Currently Reading dashboard — books in progress ordered by time in that state
+- Admin interface at `/admin` for managing categories (create, view, edit, delete, subcategories)
 - SQLite-backed local storage — no account required
 
 ## Architecture
@@ -20,19 +24,34 @@
 ```
 ex-libris/
 ├── src/ex_libris/        # REST API + shared domain logic
-│   ├── api/              # FastAPI app, routes, schemas
+│   ├── api/
+│   │   ├── routes/       # FastAPI routers: books, authors, categories, tags, lookup
+│   │   ├── schemas.py    # Pydantic request/response models
+│   │   └── main.py       # App factory, CORS, router registration
 │   ├── cli/              # Typer CLI (separate from the API)
-│   ├── models.py         # SQLModel ORM models
+│   ├── models.py         # SQLModel ORM models (Book, Author, Category, Tag, BookTag, StatusUpdate)
 │   ├── crud.py           # Database operations
 │   └── lookup.py         # Open Library integration
 ├── ex-libris-web/        # Browser frontend (page server only)
 │   ├── main.py           # FastAPI page server (no data logic)
-│   └── templates/        # Jinja2 + Alpine.js + HTMX + PicoCSS
+│   ├── templates/        # Jinja2 pages (base, library, reading, detail, add, admin)
+│   └── components/       # Web Components (book-card, book-detail, admin-categories)
 ├── tests/                # pytest suite
 └── migrations/           # Alembic migrations
 ```
 
 The web frontend is an HTML shell server. All data operations are performed client-side by Alpine.js calling the REST API directly.
+UI is built with **Web Components** (custom elements) — new UI markup should follow this pattern.
+
+## Data Model
+
+| Model | Description |
+|---|---|
+| `Book` | Core entity — title, author, status, format, rating, notes, category, tags |
+| `Author` | Structured name (last / first / middle); one author per book |
+| `Category` | Hierarchical — self-referential parent/child tree |
+| `Tag` | Freeform label; many-to-many with Book via `BookTag` |
+| `StatusUpdate` | Audit log of every reading-status change |
 
 ## Requirements
 
@@ -51,7 +70,8 @@ uv sync --dev
 
 **API server** (required for both web and CLI):
 ```bash
-uv run uvicorn ex_libris.api.main:app --reload
+uv run ex-libris-server
+# or: uv run uvicorn ex_libris.api.main:app --reload
 # Listens on http://localhost:8000
 # Interactive docs at http://localhost:8000/docs
 ```
@@ -72,12 +92,28 @@ uv run ex-libris search "Herbert"
 uv run ex-libris status "Dune" reading
 ```
 
+## API Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| `GET/POST` | `/books` | List all books / create a book |
+| `GET/PATCH/DELETE` | `/books/{id}` | Get, update, or delete a book |
+| `PATCH` | `/books/{id}/status` | Update reading status |
+| `GET` | `/books/{id}/status-history` | Full status change log |
+| `GET` | `/books/currently-reading` | Books with status `reading` |
+| `GET/POST` | `/categories` | List / create categories |
+| `GET/PATCH/DELETE` | `/categories/{id}` | Manage a category |
+| `GET/POST` | `/tags` | List / create tags |
+| `DELETE` | `/tags/{id}` | Delete a tag |
+| `GET` | `/lookup` | Search Open Library |
+| `GET` | `/lookup/work` | Fetch full work details from Open Library |
+
 ## Environment Variables
 
 | Variable | Default | Description |
 |---|---|---|
 | `EX_LIBRIS_API_URL` | `http://localhost:8000` | API URL the *browser* uses (set in web frontend env) |
-| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated list of allowed CORS origins (set in API env) |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated list of allowed CORS origins (set in API env) |
 
 ## Development
 
@@ -96,6 +132,9 @@ uv run mypy src/
 
 # Apply DB migrations
 uv run alembic upgrade head
+
+# Generate a new migration after model changes
+uv run alembic revision --autogenerate -m "describe_change"
 ```
 
 ## License

@@ -4,10 +4,12 @@ import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from ex_libris.api.routes import authors, books, lookup
+from ex_libris.api.deps import get_current_user
+from ex_libris.api.routes import authors, books, categories, lookup, tags
+from ex_libris.api.routes import auth
 from ex_libris.database import init_db
 
 
@@ -29,19 +31,30 @@ app = FastAPI(
 # Set CORS_ORIGINS to a comma-separated list of allowed origins in production.
 _origins = [
     o.strip()
-    for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
+    for o in os.environ.get(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
     if o.strip()
 ]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
-app.include_router(lookup.router, prefix="/lookup", tags=["lookup"])
-app.include_router(authors.router, prefix="/authors", tags=["authors"])
-app.include_router(books.router, prefix="/books", tags=["books"])
+# Auth routes are public (login, setup, setup-required check).
+app.include_router(auth.router)
+
+# All data routes require a valid JWT.
+_auth = [Depends(get_current_user)]
+app.include_router(lookup.router, prefix="/lookup", tags=["lookup"], dependencies=_auth)
+app.include_router(authors.router, prefix="/authors", tags=["authors"], dependencies=_auth)
+app.include_router(books.router, prefix="/books", tags=["books"], dependencies=_auth)
+app.include_router(categories.router, prefix="/categories", tags=["categories"], dependencies=_auth)
+app.include_router(tags.router, prefix="/tags", tags=["tags"], dependencies=_auth)
 
 
 def main() -> None:

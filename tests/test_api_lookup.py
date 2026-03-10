@@ -3,15 +3,23 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from ex_libris.api.deps import get_current_user
 from ex_libris.api.main import app
 from ex_libris.exceptions import BookLookupError
 from ex_libris.lookup import BookLookupResult, WorkDetails
+from ex_libris.models import User
+
+
+def _fake_user() -> User:
+    return User(id=1, username="testadmin", hashed_password="x")
 
 
 @pytest.fixture(name="client")
 def client_fixture() -> TestClient:
+    app.dependency_overrides[get_current_user] = _fake_user
     with TestClient(app) as c:
         yield c
+    app.dependency_overrides.clear()
 
 
 class TestSearchOpenLibrary:

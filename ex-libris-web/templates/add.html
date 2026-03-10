@@ -2,14 +2,14 @@
 {% block title %}Add Book — ex-libris{% endblock %}
 
 {% block content %}
-<a href="/library">&larr; Library</a>
+<a href="/">&larr; Library</a>
 
 <hgroup style="margin-top:1rem; margin-bottom:1.5rem;">
   <h1>Add a Book</h1>
   <p>Search Open Library to prefill details, then confirm.</p>
 </hgroup>
 
-<article x-data="addBook()">
+<article x-data="addBook()" x-init="init()">
 
   <p x-show="error" x-text="error" role="alert"
      style="color:var(--pico-del-color);"></p>
@@ -106,8 +106,51 @@
         </label>
         <img x-show="coverImageUrl" :src="coverImageUrl" alt="Cover preview"
              style="display:block; height:120px; margin-top:.5rem; border-radius:.375rem; object-fit:cover;" />
+        <div class="grid">
+          <label>
+            Format
+            <select x-model="format">
+              <option value="Book">Book</option>
+              <option value="Audiobook">Audiobook</option>
+            </select>
+          </label>
+          <label>
+            Category
+            <select x-model="category">
+              <option value="">Uncategorized</option>
+              <template x-for="cat in categories" :key="cat.id">
+                <option :value="cat.id" x-text="cat.name"></option>
+              </template>
+            </select>
+          </label>
+        </div>
+        <!-- Tags -->
+        <label style="margin-top:.5rem;">Tags</label>
+        <div style="display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:var(--pico-spacing);">
+          <template x-if="tags.length === 0">
+            <span style="font-size:.82rem; color:var(--pico-muted-color);">
+              No tags yet — <a href="/admin/tags" target="_blank">create some</a>.
+            </span>
+          </template>
+          <template x-for="tag in tags" :key="tag.id">
+            <label style="display:inline-flex; align-items:center; gap:.25rem; margin:0;
+                          padding:.2em .55em; border:1px solid var(--pico-muted-border-color);
+                          border-radius:2rem; font-size:.82rem; cursor:pointer; white-space:nowrap;
+                          user-select:none;"
+                   :style="selectedTagIds.includes(tag.id) ? 'background:var(--pico-primary-background);color:var(--pico-primary-inverse);border-color:var(--pico-primary)' : ''">
+              <input type="checkbox" :value="tag.id"
+                     :checked="selectedTagIds.includes(tag.id)"
+                     @change="$event.target.checked
+                       ? selectedTagIds.push(tag.id)
+                       : (selectedTagIds = selectedTagIds.filter(id => id !== tag.id))"
+                     style="display:none;" />
+              <i class="mdi" :class="selectedTagIds.includes(tag.id) ? 'mdi-tag' : 'mdi-tag-outline'"
+                 style="font-size:.9em;"></i>
+              <span x-text="tag.name"></span>
+            </label>
+          </template>
+        </div>
       </div>
-    </details>
 
     <button type="submit" :disabled="submitting" :aria-busy="submitting">
       Add to Library
@@ -128,6 +171,11 @@ function addBook() {
     coverImageUrl: '',
     year:          '',
     pages:         '',
+    format:        'Book',
+    category:      '',
+    categories:    [],
+    tags:          [],
+    selectedTagIds: [],
     lookupResults: [],
     lookingUp:     false,
     lookupDone:    false,
@@ -136,6 +184,17 @@ function addBook() {
     error:         null,
 
     prefilling:    false,
+
+    async init() {
+      try {
+        const [catResp, tagResp] = await Promise.all([
+          authFetch(`${API_URL}/categories`),
+          authFetch(`${API_URL}/tags`),
+        ]);
+        if (catResp.ok) this.categories = await catResp.json();
+        if (tagResp.ok) this.tags = await tagResp.json();
+      } catch { /* optional data */ }
+    },
 
     async lookup() {
       this.lookingUp  = true;
@@ -160,7 +219,7 @@ function addBook() {
       this.prefilling = true;
       let work = result; // fallback to shallow result if work fetch fails
       try {
-        const resp = await fetch(`${API_URL}/lookup/work?url=${encodeURIComponent(result.url)}`);
+        const resp = await authFetch(`${API_URL}/lookup/work?url=${encodeURIComponent(result.url)}`);
         if (resp.ok) work = await resp.json();
       } catch { /* use shallow result */ } finally {
         this.prefilling = false;
@@ -180,14 +239,16 @@ function addBook() {
     async submit() {
       this.submitting = true;
       this.error      = null;
-      const payload = { title: this.title, author_name: this.author };
+      const payload = { title: this.title, author_name: this.author, format: this.format };
       if (this.isbn.trim())           payload.isbn              = this.isbn.trim();
       if (this.olUrl.trim())          payload.open_library_url  = this.olUrl.trim();
       if (this.coverImageUrl.trim())  payload.cover_image_url   = this.coverImageUrl.trim();
       if (this.year)                  payload.published_year    = parseInt(this.year);
       if (this.pages)                 payload.page_count        = parseInt(this.pages);
+      if (this.category)              payload.category_id       = parseInt(this.category);
+      if (this.selectedTagIds.length)  payload.tag_ids           = this.selectedTagIds;
       try {
-        const resp = await fetch(`${API_URL}/books`, {
+        const resp = await authFetch(`${API_URL}/books`, {
           method:  'POST',
           headers: { 'Content-Type': 'application/json' },
           body:    JSON.stringify(payload),

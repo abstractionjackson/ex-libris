@@ -2,47 +2,190 @@
 {% block title %}Library — ex-libris{% endblock %}
 
 {% block content %}
+<style>
+  /* ── Compact library table ─────────────────────────────────── */
+  .lib-toolbar {
+    display: flex; align-items: center; gap: .75rem;
+    flex-wrap: wrap; margin-bottom: .75rem;
+  }
+  .lib-toolbar hgroup { margin: 0; flex: 1; min-width: 0; }
+  .lib-toolbar h1 { margin: 0; font-size: 1.5rem; }
+
+  .lib-filters {
+    display: flex; align-items: center; gap: .5rem;
+    flex-wrap: wrap; margin-bottom: .75rem; font-size: .82rem;
+  }
+  .lib-filters label {
+    margin: 0; display: inline-flex; align-items: center; gap: .3rem;
+    color: var(--pico-muted-color); white-space: nowrap;
+  }
+  .lib-filters select {
+    margin: 0; padding: .2em .5em; font-size: .82rem;
+    height: auto; min-height: 0; width: auto; min-width: 0;
+    border-radius: .25rem;
+  }
+  .lib-search {
+    margin-bottom: .75rem; padding: .35em .65em;
+    font-size: .875rem; height: auto; min-height: 0;
+  }
+
+  .lib-status-pills {
+    display: inline-flex; gap: 0; border: 1px solid var(--pico-muted-border-color);
+    border-radius: .35rem; overflow: hidden; font-size: .78rem;
+  }
+  .lib-status-pills button {
+    margin: 0; border: none; border-radius: 0; padding: .25em .6em;
+    font-size: .78rem; font-weight: 500; cursor: pointer; white-space: nowrap;
+    background: var(--pico-card-background-color, #fff);
+    color: var(--pico-secondary, #4a5568);
+    border-right: 1px solid var(--pico-muted-border-color);
+  }
+  .lib-status-pills button:last-child { border-right: none; }
+  .lib-status-pills button:hover:not([aria-pressed="true"]) {
+    background: var(--pico-secondary-background, #f1f5f9);
+    color: var(--pico-secondary-hover, #1e293b);
+  }
+  .lib-status-pills button[aria-pressed="true"] {
+    background: var(--pico-primary); color: #fff;
+  }
+
+  .lib-table { font-size: .875rem; }
+  .lib-table th, .lib-table td { padding: .35rem .5rem; }
+  .lib-table th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--pico-muted-color); }
+  .lib-table select {
+    margin: 0; padding: .15em .35em; font-size: .8rem;
+    height: auto; min-height: 0; width: auto; min-width: 0;
+    border-radius: .25rem;
+  }
+  .lib-table .action-btn { padding: .2em .5em; font-size: .78em; }
+  .lib-table .rating-cell { color: #d97706; white-space: nowrap; font-size: .85em; }
+
+  .lib-count {
+    font-size: .8rem; color: var(--pico-muted-color);
+    margin: 0; padding: 0;
+  }
+</style>
+
 <div x-data="library()" x-init="init()">
 
-  <div style="display:flex; align-items:baseline; gap:1rem; flex-wrap:wrap; margin-bottom:1.25rem;">
-    <hgroup style="margin:0; flex:1;">
-      <h1 style="margin:0;">Your Library</h1>
-      <p style="margin:0; color:var(--pico-muted-color);" x-text="countLabel"></p>
+  <!-- Header -->
+  <div class="lib-toolbar">
+    <hgroup>
+      <h1>Your Library</h1>
     </hgroup>
-    <a href="/add" role="button">+ Add Book</a>
+    <a href="/add" role="button" class="outline" style="font-size:.85rem; padding:.3em .8em; margin:0;">
+      <i class="mdi mdi-plus"></i> Add Book
+    </a>
   </div>
 
   <p x-show="error" x-text="error" role="alert"
-     style="color:var(--pico-del-color);"></p>
+     style="color:var(--pico-del-color); font-size:.85rem; margin-bottom:.5rem;"></p>
 
+  <!-- Search -->
   <input
     type="search"
+    class="lib-search"
     x-model="query"
-    @input.debounce.300ms="load()"
+    @input.debounce.300ms="onSearch()"
     placeholder="Search titles or authors…"
     autocomplete="off"
     aria-label="Search your library"
   />
 
-  <!-- Loading state -->
+  <!-- Filters -->
+  <div class="lib-filters">
+    <div class="lib-status-pills">
+      <template x-for="opt in statusOptions" :key="opt.value">
+        <button
+          :aria-pressed="filterStatus === opt.value"
+          @click="filterStatus = opt.value"
+          x-text="opt.label"
+        ></button>
+      </template>
+    </div>
+
+    <label>
+      <i class="mdi mdi-book-open-variant" style="font-size:1em;"></i>
+      <select x-model="filterFormat">
+        <option value="">All formats</option>
+        <option value="Book">Book</option>
+        <option value="Audiobook">Audiobook</option>
+      </select>
+    </label>
+
+    <label>
+      <i class="mdi mdi-star" style="font-size:1em; color:#d97706;"></i>
+      <select x-model="filterRating">
+        <option value="0">Any rating</option>
+        <option value="1">1+ star</option>
+        <option value="2">2+ stars</option>
+        <option value="3">3+ stars</option>
+        <option value="4">4+ stars</option>
+        <option value="5">5 stars</option>
+      </select>
+    </label>
+
+    <label x-show="usedCategories.length > 0 || hasUncategorized">
+      <i class="mdi mdi-tag-outline" style="font-size:1em;"></i>
+      <select x-model="filterCategory">
+        <option value="">All categories</option>
+        <option value="none" x-show="hasUncategorized">Uncategorized</option>
+        <template x-for="cat in usedCategories" :key="cat.id">
+          <option :value="cat.id" x-text="cat.name"></option>
+        </template>
+      </select>
+    </label>
+
+    <label x-show="usedTags.length > 0">
+      <i class="mdi mdi-label-outline" style="font-size:1em;"></i>
+      <select x-model="filterTag">
+        <option value="">All tags</option>
+        <template x-for="tag in usedTags" :key="tag">
+          <option :value="tag" x-text="tag"></option>
+        </template>
+      </select>
+    </label>
+
+    <span class="lib-count" x-text="countLabel" style="margin-left:auto;"></span>
+  </div>
+
+  <!-- Loading -->
   <p x-show="loading" aria-busy="true"
-     style="color:var(--pico-muted-color); font-size:.875rem;">Loading…</p>
+     style="color:var(--pico-muted-color); font-size:.82rem;">Loading…</p>
 
   <!-- Book table -->
-  <figure x-show="!loading">
-    <table>
+  <figure x-show="!loading" style="margin-bottom:1rem;">
+    <table class="lib-table">
       <thead>
         <tr>
           <th>
-            <button class="sort-btn" @click="setSort('title')"
-                    :aria-sort="sortKey === 'title' ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'">
-              Title <span x-text="sortKey === 'title' ? (sortDir === 1 ? '▲' : '▼') : '⇅'"></span>
+            <button class="sort-btn" @click="setSort('title')">
+              Title
+              <span>
+                <i class="mdi mdi-swap-vertical" x-show="sortKey !== 'title'"></i>
+                <i class="mdi mdi-arrow-up" x-show="sortKey === 'title' && sortDir === 1"></i>
+                <i class="mdi mdi-arrow-down" x-show="sortKey === 'title' && sortDir === -1"></i>
+              </span>
             </button>
           </th>
           <th>
-            <button class="sort-btn" @click="setSort('author')"
-                    :aria-sort="sortKey === 'author' ? (sortDir === 1 ? 'ascending' : 'descending') : 'none'">
-              Author <span x-text="sortKey === 'author' ? (sortDir === 1 ? '▲' : '▼') : '⇅'"></span>
+            <button class="sort-btn" @click="setSort('author')">
+              Author
+              <span>
+                <i class="mdi mdi-swap-vertical" x-show="sortKey !== 'author'"></i>
+                <i class="mdi mdi-arrow-up" x-show="sortKey === 'author' && sortDir === 1"></i>
+                <i class="mdi mdi-arrow-down" x-show="sortKey === 'author' && sortDir === -1"></i>
+              </span>
+            </button>
+          </th>
+          <th>
+            <button class="sort-btn" @click="setSort('rating')">
+              Rating
+              <span>
+                <i class="mdi mdi-swap-vertical" x-show="sortKey !== 'rating'"></i>
+                <i class="mdi mdi-arrow-up" x-show="sortKey === 'rating' && sortDir === 1"></i>
+                <i class="mdi mdi-arrow-down" x-show="sortKey === 'rating' && sortDir === -1"></i>
+              </span>
             </button>
           </th>
           <th>Status</th>
@@ -50,37 +193,43 @@
         </tr>
       </thead>
       <tbody>
-        <template x-for="book in sortedBooks" :key="book.id">
+        <template x-for="book in displayBooks" :key="book.id">
           <tr>
             <td>
-              <a :href="'/books/' + book.id" x-text="book.title"></a>
+              <a :href="'/books/' + book.id" x-text="book.title" style="font-weight:500;"></a>
             </td>
-            <td x-text="book.author ? book.author.display_name : '—'"></td>
+            <td x-text="book.author ? book.author.display_name : '—'" style="color:var(--pico-muted-color);"></td>
+            <td class="rating-cell">
+              <template x-if="book.rating">
+                <span>
+                  <template x-for="i in book.rating" :key="i">
+                    <i class="mdi mdi-star"></i>
+                  </template>
+                </span>
+              </template>
+              <span x-show="!book.rating" style="color:var(--pico-muted-color);">—</span>
+            </td>
             <td>
               <select
                 x-model="book.status"
                 @change="updateStatus(book)"
-                style="margin-bottom:0;"
                 aria-label="Reading status"
               >
-                <option value="to-read">Want to Read</option>
+                <option value="to-read">To Read</option>
                 <option value="reading">Reading</option>
                 <option value="read">Read</option>
               </select>
             </td>
             <td style="text-align:right; white-space:nowrap;">
-              <a :href="'/books/' + book.id" role="button" class="outline action-btn" title="View details">↗</a>
-              <button
-                class="outline contrast action-btn"
-                @click="remove(book)"
-                title="Remove book"
-              >🗑</button>
+              <a :href="'/books/' + book.id" role="button" class="outline action-btn" title="View details"><i class="mdi mdi-open-in-new"></i></a>
+              <button class="outline contrast action-btn" @click="remove(book)" title="Remove book"><i class="mdi mdi-delete"></i></button>
             </td>
           </tr>
         </template>
-        <tr x-show="!loading && sortedBooks.length === 0">
-          <td colspan="4" style="color:var(--pico-muted-color);">
-            No books found. <a href="/add">Add your first one!</a>
+        <tr x-show="!loading && displayBooks.length === 0">
+          <td colspan="5" style="color:var(--pico-muted-color); font-size:.85rem;">
+            <span x-show="hasActiveFilters">No books match the current filters.</span>
+            <span x-show="!hasActiveFilters">No books found. <a href="/add">Add your first one!</a></span>
           </td>
         </tr>
       </tbody>
@@ -94,28 +243,76 @@
 <script>
 function library() {
   return {
-    books:   [],
-    query:   '',
-    loading: false,
-    error:   null,
-    sortKey: 'title',
-    sortDir: 1,         // 1 = ascending, -1 = descending
+    books:        [],
+    query:        '',
+    loading:      false,
+    error:        null,
+    sortKey:      'title',
+    sortDir:      1,
+    filterStatus: '',
+    filterFormat: '',
+    filterRating: '0',
+    filterCategory: '',
+    filterTag: '',
+    categories:   [],
 
-    get countLabel() {
-      const n = this.books.length;
-      return `${n} book${n !== 1 ? 's' : ''}`;
+    statusOptions: [
+      { value: '',        label: 'All' },
+      { value: 'to-read', label: 'To Read' },
+      { value: 'reading', label: 'Reading' },
+      { value: 'read',    label: 'Read' },
+    ],
+
+    get usedTags() {
+      const tagNames = new Set();
+      this.books.forEach(b => (b.tags || []).forEach(t => tagNames.add(t.name)));
+      return [...tagNames].sort((a, b) => a.localeCompare(b));
     },
 
-    get sortedBooks() {
-      const sortTitle = t => t.toLowerCase().replace(/^the\s+/i, '');
-      return [...this.books].sort((a, b) => {
+    get usedCategories() {
+      const ids = new Set(this.books.map(b => b.category_id).filter(Boolean));
+      return this.categories.filter(c => ids.has(c.id));
+    },
+
+    get hasUncategorized() {
+      return this.books.some(b => !b.category_id);
+    },
+
+    get hasActiveFilters() {
+      return this.query.trim() || this.filterStatus || this.filterFormat || this.filterRating !== '0' || this.filterCategory || this.filterTag;
+    },
+
+    get filteredBooks() {
+      return this.books.filter(b => {
+        if (this.filterStatus && b.status !== this.filterStatus) return false;
+        if (this.filterFormat && b.format !== this.filterFormat) return false;
+        if (parseInt(this.filterRating) > 0 && (!b.rating || b.rating < parseInt(this.filterRating))) return false;
+        if (this.filterCategory === 'none' && b.category_id) return false;
+        if (this.filterCategory && this.filterCategory !== 'none' && b.category_id !== parseInt(this.filterCategory)) return false;
+        if (this.filterTag && !(b.tags || []).some(t => t.name === this.filterTag)) return false;
+        return true;
+      });
+    },
+
+    get displayBooks() {
+      const books = this.filteredBooks;
+      if (this.sortKey === 'relevance') return books;
+
+      const stripArticle = t => t.toLowerCase().replace(/^the\s+/i, '');
+      return [...books].sort((a, b) => {
         let va, vb;
-        if (this.sortKey === 'author') {
-          va = a.author ? a.author.last_name.toLowerCase() : '';
-          vb = b.author ? b.author.last_name.toLowerCase() : '';
-        } else {
-          va = sortTitle(a.title);
-          vb = sortTitle(b.title);
+        switch (this.sortKey) {
+          case 'author':
+            va = a.author ? a.author.last_name.toLowerCase() : '';
+            vb = b.author ? b.author.last_name.toLowerCase() : '';
+            break;
+          case 'rating':
+            va = a.rating || 0;
+            vb = b.rating || 0;
+            break;
+          default:
+            va = stripArticle(a.title);
+            vb = stripArticle(b.title);
         }
         if (va < vb) return -this.sortDir;
         if (va > vb) return  this.sortDir;
@@ -123,16 +320,39 @@ function library() {
       });
     },
 
+    get countLabel() {
+      const shown = this.filteredBooks.length;
+      const total = this.books.length;
+      if (shown === total) return `${total} book${total !== 1 ? 's' : ''}`;
+      return `${shown} of ${total} book${total !== 1 ? 's' : ''}`;
+    },
+
     setSort(key) {
       if (this.sortKey === key) {
-        this.sortDir *= -1;   // toggle direction
+        this.sortDir *= -1;
       } else {
         this.sortKey = key;
-        this.sortDir = 1;     // reset to ascending on new column
+        this.sortDir = key === 'rating' ? -1 : 1;
       }
     },
 
-    async init() { await this.load(); },
+    onSearch() {
+      if (this.query.trim()) {
+        this.sortKey = 'relevance';
+      } else if (this.sortKey === 'relevance') {
+        this.sortKey = 'title';
+        this.sortDir = 1;
+      }
+      this.load();
+    },
+
+    async init() {
+      const [, cats] = await Promise.all([
+        this.load(),
+        authFetch(`${API_URL}/categories`).then(r => r.ok ? r.json() : []),
+      ]);
+      this.categories = cats;
+    },
 
     async load() {
       this.loading = true;
@@ -153,7 +373,7 @@ function library() {
 
     async updateStatus(book) {
       try {
-        const resp = await fetch(`${API_URL}/books/${book.id}/status`, {
+        const resp = await authFetch(`${API_URL}/books/${book.id}/status`, {
           method:  'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body:    JSON.stringify({ status: book.status }),
@@ -167,7 +387,7 @@ function library() {
     async remove(book) {
       if (!confirm(`Remove "${book.title}" from your library?`)) return;
       try {
-        const resp = await fetch(`${API_URL}/books/${book.id}`, { method: 'DELETE' });
+        const resp = await authFetch(`${API_URL}/books/${book.id}`, { method: 'DELETE' });
         if (!resp.ok) throw new Error();
         this.books = this.books.filter(b => b.id !== book.id);
       } catch {

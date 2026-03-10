@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Categories — Admin — ex-libris{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" style="margin-bottom:1.5rem; font-size:.9rem;">
+  <a href="/admin">Admin</a> / Categories
+</nav>
+
+<admin-categories></admin-categories>
+{% endblock %}
+
+{% block scripts %}
+<script src="/components/admin-categories.js"></script>
+{% endblock %}

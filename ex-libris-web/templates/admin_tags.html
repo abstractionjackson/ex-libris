@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Tags — Admin — ex-libris{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" style="margin-bottom:1.5rem; font-size:.9rem;">
+  <a href="/admin">Admin</a> / Tags
+</nav>
+
+<admin-tags></admin-tags>
+{% endblock %}
+
+{% block scripts %}
+<script src="/components/admin-tags.js"></script>
+{% endblock %}

@@ -46,7 +46,7 @@ def _make_book(**overrides: object) -> BookRead:
         "status": ReadingStatus.TO_READ,
         "rating": None,
         "notes": None,
-        "tags": None,
+        "tags": [],
         "open_library_url": _OL_URL,
         "published_year": 1965,
         "page_count": 412,
