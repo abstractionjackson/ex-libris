@@ -137,7 +137,7 @@
                           padding:.2em .55em; border:1px solid var(--pico-muted-border-color);
                           border-radius:2rem; font-size:.82rem; cursor:pointer; white-space:nowrap;
                           user-select:none;"
-                   :style="selectedTagIds.includes(tag.id) ? 'background:var(--pico-primary-background);color:var(--pico-primary-inverse);border-color:var(--pico-primary)' : ''">
+                   :style="selectedTagIds.includes(tag.id) ? 'background:var(--pico-primary);color:#fff;border-color:var(--pico-primary)' : ''">
               <input type="checkbox" :value="tag.id"
                      :checked="selectedTagIds.includes(tag.id)"
                      @change="$event.target.checked

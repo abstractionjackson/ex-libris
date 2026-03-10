@@ -267,7 +267,23 @@ class BookDetail extends HTMLElement {
             <dt>Rating</dt>
             <dd x-html="book.rating ? Array.from({length: book.rating}).map(() => '<i class=\'mdi mdi-star\' style=\'color:#d97706\'></i>').join('') + ' (' + book.rating + '/5)' : '—'"></dd>
             <dt>Tags</dt>
-            <dd x-text="book.tags && book.tags.length ? book.tags.map(t => t.name).join(', ') : '—'"></dd>
+            <dd>
+              <template x-if="!book.tags || book.tags.length === 0">
+                <span>—</span>
+              </template>
+              <template x-if="book.tags && book.tags.length > 0">
+                <span style="display:inline-flex; flex-wrap:wrap; gap:.3rem;">
+                  <template x-for="tag in book.tags" :key="tag.id">
+                    <span style="display:inline-flex; align-items:center; gap:.2rem; padding:.15em .5em;
+                                  border:1px solid var(--pico-muted-border-color); border-radius:2rem;
+                                  font-size:.82rem; background:var(--pico-card-background-color);">
+                      <i class="mdi mdi-tag-outline" style="font-size:.85em; color:var(--pico-muted-color);"></i>
+                      <span x-text="tag.name"></span>
+                    </span>
+                  </template>
+                </span>
+              </template>
+            </dd>
             <dt>Notes</dt>
             <dd x-text="book.notes || '—'"></dd>
             <template x-if="book.open_library_url">
@@ -340,7 +356,7 @@ class BookDetail extends HTMLElement {
                               padding:.2em .55em; border:1px solid var(--pico-muted-border-color);
                               border-radius:2rem; font-size:.82rem; cursor:pointer; white-space:nowrap;
                               user-select:none;"
-                       :style="draftTagIds.includes(tag.id) ? 'background:var(--pico-primary-background);color:var(--pico-primary-inverse);border-color:var(--pico-primary)' : ''">
+                       :style="draftTagIds.includes(tag.id) ? 'background:var(--pico-primary);color:#fff;border-color:var(--pico-primary)' : ''">
                   <input type="checkbox" :value="tag.id"
                          :checked="draftTagIds.includes(tag.id)"
                          @change="$event.target.checked
