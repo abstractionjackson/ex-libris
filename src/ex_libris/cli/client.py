@@ -109,6 +109,7 @@ class ExLibrisClient:
         author_name: str,
         isbn: Optional[str] = None,
         open_library_url: Optional[str] = None,
+        cover_image_url: Optional[str] = None,
         published_year: Optional[int] = None,
         page_count: Optional[int] = None,
     ) -> BookRead:
@@ -118,6 +119,7 @@ class ExLibrisClient:
             "author_name": author_name,
             "isbn": isbn,
             "open_library_url": open_library_url,
+            "cover_image_url": cover_image_url,
             "published_year": published_year,
             "page_count": page_count,
         }

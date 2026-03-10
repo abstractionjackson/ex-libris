@@ -18,6 +18,7 @@ from ex_libris.api.schemas import (
     TagRead,
 )
 from ex_libris.crud import add_book, get_or_create_author, remove_book, set_status, update_book
+from ex_libris.covers import delete_cover, download_cover
 from ex_libris.models import Author, Book, ReadingStatus, StatusUpdate, Tag
 from ex_libris.utils import format_author_name, parse_author_name
 
@@ -54,6 +55,7 @@ def _book_read(book: Book) -> BookRead:
         tags=[TagRead(id=t.id, name=t.name) for t in book.tags],  # type: ignore[arg-type]
         open_library_url=book.open_library_url,
         cover_image_url=book.cover_image_url,
+        cover_filename=book.cover_filename,
         published_year=book.published_year,
         page_count=book.page_count,
         format=book.format,
@@ -140,6 +142,9 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
         first_name=first_name,
         middle_name=middle_name,
     )
+    cover_filename: Optional[str] = None
+    if body.cover_image_url:
+        cover_filename = download_cover(body.cover_image_url)
     book = add_book(
         session,
         title=body.title,
@@ -147,6 +152,7 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
         isbn=body.isbn,
         open_library_url=body.open_library_url,
         cover_image_url=body.cover_image_url,
+        cover_filename=cover_filename,
         published_year=body.published_year,
         page_count=body.page_count,
         category_id=body.category_id,
@@ -216,6 +222,11 @@ def update_book_fields(book_id: int, body: BookUpdate, session: SessionDep) -> B
                 middle_name=middle_name,
             )
             fields["author_id"] = author.id
+
+    if "cover_image_url" in fields and fields["cover_image_url"]:
+        new_filename = download_cover(fields["cover_image_url"])
+        if new_filename:
+            fields["cover_filename"] = new_filename
 
     book = update_book(session, book_id=book_id, fields=fields)
     if not book:
@@ -287,6 +298,9 @@ def delete_book(book_id: int, session: SessionDep) -> None:
     book = session.get(Book, book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
+    cover_filename = book.cover_filename
     removed = remove_book(session, book_id=book_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Book not found")
+    if cover_filename:
+        delete_cover(cover_filename)

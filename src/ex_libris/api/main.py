@@ -6,10 +6,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from ex_libris.api.deps import get_current_user
 from ex_libris.api.routes import authors, books, categories, lookup, tags
 from ex_libris.api.routes import auth
+from ex_libris.covers import get_covers_dir
 from ex_libris.database import init_db
 
 
@@ -17,6 +19,7 @@ from ex_libris.database import init_db
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     """Run startup tasks before the application begins serving requests."""
     init_db()
+    get_covers_dir().mkdir(parents=True, exist_ok=True)
     yield
 
 
@@ -55,6 +58,12 @@ app.include_router(authors.router, prefix="/authors", tags=["authors"], dependen
 app.include_router(books.router, prefix="/books", tags=["books"], dependencies=_auth)
 app.include_router(categories.router, prefix="/categories", tags=["categories"], dependencies=_auth)
 app.include_router(tags.router, prefix="/tags", tags=["tags"], dependencies=_auth)
+
+# Cover images are served publicly so they can be embedded in external sites
+# without authentication. The directory is created at startup (lifespan above).
+_covers_dir = get_covers_dir()
+_covers_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/covers", StaticFiles(directory=str(_covers_dir)), name="covers")
 
 
 def main() -> None:

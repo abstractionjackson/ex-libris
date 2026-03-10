@@ -10,13 +10,13 @@
 - Look up books from [Open Library](https://openlibrary.org) — auto-fills title, author, ISBN, year, page count, and cover image
 - Track reading status: `to-read`, `reading`, `read` with full change history
 - Edit book metadata: title, author, ISBN, rating, notes, cover image, format, and category
-- Cover image thumbnails fetched automatically from Open Library
+- Cover image thumbnails downloaded from Open Library and stored locally; served at `/covers/{filename}`
 - Format tracking: `Book` or `Audiobook`
-- Hierarchical categories — organize books into a tree of user-defined categories
+- Flat categories — organize books into user-defined categories
 - Tag books with freeform labels via a dedicated `tags` table (many-to-many)
 - Add personal notes and ratings (1–5 stars)
 - Currently Reading dashboard — books in progress ordered by time in that state
-- Admin interface at `/admin` for managing categories (create, view, edit, delete, subcategories)
+- Admin interface at `/admin` for managing categories (create, view, edit, delete)
 - SQLite-backed local storage — no account required
 
 ## Architecture
@@ -31,6 +31,7 @@ ex-libris/
 │   ├── cli/              # Typer CLI (separate from the API)
 │   ├── models.py         # SQLModel ORM models (Book, Author, Category, Tag, BookTag, StatusUpdate)
 │   ├── crud.py           # Database operations
+│   ├── covers.py         # Cover image download and local file storage
 │   └── lookup.py         # Open Library integration
 ├── ex-libris-web/        # Browser frontend (page server only)
 │   ├── main.py           # FastAPI page server (no data logic)
@@ -49,7 +50,7 @@ UI is built with **Web Components** (custom elements) — new UI markup should f
 |---|---|
 | `Book` | Core entity — title, author, status, format, rating, notes, category, tags |
 | `Author` | Structured name (last / first / middle); one author per book |
-| `Category` | Hierarchical — self-referential parent/child tree |
+| `Category` | Flat user-defined category; one per book |
 | `Tag` | Freeform label; many-to-many with Book via `BookTag` |
 | `StatusUpdate` | Audit log of every reading-status change |
 
@@ -101,6 +102,7 @@ uv run ex-libris status "Dune" reading
 | `PATCH` | `/books/{id}/status` | Update reading status |
 | `GET` | `/books/{id}/status-history` | Full status change log |
 | `GET` | `/books/currently-reading` | Books with status `reading` |
+| `GET` | `/covers/{filename}` | Serve a stored cover image (public) |
 | `GET/POST` | `/categories` | List / create categories |
 | `GET/PATCH/DELETE` | `/categories/{id}` | Manage a category |
 | `GET/POST` | `/tags` | List / create tags |
@@ -114,6 +116,8 @@ uv run ex-libris status "Dune" reading
 |---|---|---|
 | `EX_LIBRIS_API_URL` | `http://localhost:8000` | API URL the *browser* uses (set in web frontend env) |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated list of allowed CORS origins (set in API env) |
+| `DATABASE_URL` | `sqlite:///ex_libris.db` | SQLAlchemy database URL |
+| `COVERS_DIR` | `covers/` | Directory where cover images are stored and served from |
 
 ## Development
 

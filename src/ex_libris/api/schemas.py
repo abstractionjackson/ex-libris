@@ -114,6 +114,7 @@ class BookRead(BaseModel):
     tags: list[TagRead] = []
     open_library_url: Optional[str] = None
     cover_image_url: Optional[str] = None
+    cover_filename: Optional[str] = None
     published_year: Optional[int] = None
     page_count: Optional[int] = None
 

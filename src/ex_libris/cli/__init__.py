@@ -152,6 +152,7 @@ def add(
             author_name=work.author or author,
             isbn=isbn or work.isbn or match.isbn,
             open_library_url=resolved_url,
+            cover_image_url=work.cover_image_url or match.cover_image_url,
             published_year=work.published_year,
             page_count=work.page_count,
         )
