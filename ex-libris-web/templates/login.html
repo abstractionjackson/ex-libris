@@ -101,10 +101,15 @@ function loginPage() {
       // Determine whether first-run setup is needed.
       try {
         const resp = await fetch(`${API_URL}/auth/setup-required`);
-        const data = await resp.json();
-        this.mode = data.setup_required ? 'setup' : 'login';
+        if (resp.ok) {
+          const data = await resp.json();
+          this.mode = data.setup_required ? 'setup' : 'login';
+        } else {
+          // API unreachable or old version — default to setup for first run
+          this.mode = 'setup';
+        }
       } catch {
-        this.mode = 'login';
+        this.mode = 'setup';
       }
     },
 

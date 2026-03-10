@@ -1,10 +1,13 @@
 """Database engine and session management."""
 
+import os
+
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
-DATABASE_URL = "sqlite:///ex_libris.db"
+# Override with DATABASE_URL env var in production (e.g. sqlite:////data/ex_libris.db)
+DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///ex_libris.db")
 
 engine = create_engine(DATABASE_URL, echo=False)
 

@@ -361,7 +361,7 @@ function library() {
         const url = this.query.trim()
           ? `${API_URL}/books/search?q=${encodeURIComponent(this.query)}`
           : `${API_URL}/books`;
-        const resp = await fetch(url);
+        const resp = await authFetch(url);
         if (!resp.ok) throw new Error(await resp.text());
         this.books = await resp.json();
       } catch (e) {

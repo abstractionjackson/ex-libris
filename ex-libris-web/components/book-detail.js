@@ -162,7 +162,7 @@ window.bookDetail = function bookDetail(bookId) {
       const body = { before: entry._draft.before, after: entry._draft.after };
       if (changed_at) body.changed_at = changed_at;
       try {
-        const resp = await fetch(
+        const resp = await authFetch(
           `${API_URL}/books/${bookId}/status-history/${entry.id}`,
           { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         );
@@ -177,7 +177,7 @@ window.bookDetail = function bookDetail(bookId) {
 
     async deleteEntry(entry) {
       if (!confirm('Delete this status update?')) return;
-      const resp = await fetch(
+      const resp = await authFetch(
         `${API_URL}/books/${bookId}/status-history/${entry.id}`,
         { method: 'DELETE' }
       );

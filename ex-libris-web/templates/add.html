@@ -201,7 +201,7 @@ function addBook() {
       this.lookupDone = false;
       this.error      = null;
       try {
-        const resp = await fetch(
+        const resp = await authFetch(
           `${API_URL}/lookup?title=${encodeURIComponent(this.title)}&author=${encodeURIComponent(this.author)}`
         );
         if (!resp.ok) throw new Error();
