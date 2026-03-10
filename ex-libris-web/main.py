@@ -71,6 +71,12 @@ async def admin_tags_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse("admin_tags.html", {"request": request})
 
 
+@app.get("/admin/data", response_class=HTMLResponse)
+async def admin_data_page(request: Request) -> HTMLResponse:
+    """Admin — library export and import."""
+    return templates.TemplateResponse("admin_data.html", {"request": request})
+
+
 @app.get("/books/{book_id}", response_class=HTMLResponse)
 async def book_detail(request: Request, book_id: int) -> HTMLResponse:
     """Book detail — data fetched client-side using the book_id."""
