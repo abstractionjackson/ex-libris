@@ -22,7 +22,7 @@ window.bookDetail = function bookDetail(bookId) {
     draft:          {},
     categories:     [],
     allTags:        [],
-    draftTagIds:    [],
+    draftTagsText:  '',
     history:        [],
     historyLoaded:  false,
     historyLoading: false,
@@ -64,7 +64,7 @@ window.bookDetail = function bookDetail(bookId) {
         format:           this.book.format           ?? 'Book',
         category_id:      this.book.category_id      ?? '',
       };
-      this.draftTagIds = this.book.tags ? this.book.tags.map(t => t.id) : [];
+      this.draftTagsText = this.book.tags ? this.book.tags.map(t => t.name).join(', ') : '';
       this.saveError = null;
       this.editing   = true;
     },
@@ -72,6 +72,36 @@ window.bookDetail = function bookDetail(bookId) {
     cancelEdit() {
       this.editing   = false;
       this.saveError = null;
+    },
+
+    /** Parse draftTagsText, create any new tags, return array of tag IDs. */
+    async _resolveTagIds() {
+      const names = this.draftTagsText
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (!names.length) return [];
+
+      const byName = Object.fromEntries(this.allTags.map(t => [t.name.toLowerCase(), t]));
+      const ids = [];
+      for (const name of names) {
+        const existing = byName[name.toLowerCase()];
+        if (existing) {
+          ids.push(existing.id);
+        } else {
+          const resp = await authFetch(`${API_URL}/tags`, {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({ name }),
+          });
+          if (resp.ok) {
+            const tag = await resp.json();
+            this.allTags.push(tag);
+            ids.push(tag.id);
+          }
+        }
+      }
+      return ids;
     },
 
     async save() {
@@ -85,7 +115,7 @@ window.bookDetail = function bookDetail(bookId) {
           body[k] = (v === '') ? null : v;
         }
       }
-      body.tag_ids = this.draftTagIds;
+      body.tag_ids = await this._resolveTagIds();
       try {
         const resp = await authFetch(`${API_URL}/books/${bookId}`, {
           method:  'PATCH',
@@ -344,31 +374,11 @@ class BookDetail extends HTMLElement {
             </label>
             <label>
               Tags
+              <input type="text" x-model="draftTagsText"
+                     placeholder="fiction, sci-fi, favorites"
+                     style="font-size:.9rem;" />
+              <small style="color:var(--pico-muted-color);">Comma-separated. New tags are created automatically.</small>
             </label>
-            <div style="display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:var(--pico-spacing);">
-              <template x-if="allTags.length === 0">
-                <span style="font-size:.82rem; color:var(--pico-muted-color);">
-                  No tags yet — <a href="/admin/tags" target="_blank">create some</a>.
-                </span>
-              </template>
-              <template x-for="tag in allTags" :key="tag.id">
-                <label style="display:inline-flex; align-items:center; gap:.25rem; margin:0;
-                              padding:.2em .55em; border:1px solid var(--pico-muted-border-color);
-                              border-radius:2rem; font-size:.82rem; cursor:pointer; white-space:nowrap;
-                              user-select:none;"
-                       :style="draftTagIds.includes(tag.id) ? 'background:var(--pico-primary);color:#fff;border-color:var(--pico-primary)' : ''">
-                  <input type="checkbox" :value="tag.id"
-                         :checked="draftTagIds.includes(tag.id)"
-                         @change="$event.target.checked
-                           ? draftTagIds.push(tag.id)
-                           : (draftTagIds = draftTagIds.filter(id => id !== tag.id))"
-                         style="display:none;" />
-                  <i class="mdi" :class="draftTagIds.includes(tag.id) ? 'mdi-tag' : 'mdi-tag-outline'"
-                     style="font-size:.9em;"></i>
-                  <span x-text="tag.name"></span>
-                </label>
-              </template>
-            </div>
             <label>
               Open Library URL
               <input type="url" x-model="draft.open_library_url" placeholder="https://openlibrary.org/works/…" />
