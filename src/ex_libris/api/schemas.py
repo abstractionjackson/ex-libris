@@ -62,6 +62,10 @@ class BookCreate(BaseModel):
 
     ``author_name`` is a free-form string (e.g. ``"Frank Herbert"`` or
     ``"Herbert, Frank"``); the API parses it into structured name components.
+
+    ``status`` sets the initial reading status (default: ``to-read``).
+    ``added_at`` is the timestamp recorded on the initial status entry;
+    defaults to the current UTC time when omitted.
     """
 
     title: str
@@ -74,6 +78,8 @@ class BookCreate(BaseModel):
     category_id: Optional[int] = None
     tag_ids: Optional[list[int]] = None
     format: BookFormat = BookFormat.BOOK
+    status: ReadingStatus = ReadingStatus.TO_READ
+    added_at: Optional[datetime] = None
 
 
 class BookUpdate(BaseModel):
@@ -171,7 +177,7 @@ class StatusUpdateRead(BaseModel):
     id: int
     book_id: int
     changed_at: datetime
-    before: ReadingStatus
+    before: Optional[ReadingStatus]
     after: ReadingStatus
 
     model_config = {"from_attributes": True}
@@ -219,7 +225,7 @@ class CategoryUpdate(BaseModel):
 class StatusUpdateExport(BaseModel):
     """A single status-change event, as represented in a library export."""
 
-    before: ReadingStatus
+    before: Optional[ReadingStatus]
     after: ReadingStatus
     changed_at: datetime
 

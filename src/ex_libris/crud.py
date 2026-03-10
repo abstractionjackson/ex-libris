@@ -50,6 +50,7 @@ def add_book(
     page_count: Optional[int] = None,
     category_id: Optional[int] = None,
     format: Optional[str] = None,
+    status: Optional[ReadingStatus] = None,
 ) -> Book:
     """Add a new book to the catalog."""
     kwargs: dict[str, Any] = dict(
@@ -65,6 +66,8 @@ def add_book(
     )
     if format is not None:
         kwargs["format"] = format
+    if status is not None:
+        kwargs["status"] = status
     book = Book(**kwargs)
     session.add(book)
     session.commit()

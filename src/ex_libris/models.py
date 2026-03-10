@@ -107,7 +107,7 @@ class StatusUpdate(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     book_id: int = Field(foreign_key="book.id", index=True)
     changed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    before: ReadingStatus
+    before: Optional[ReadingStatus] = Field(default=None, nullable=True)
     after: ReadingStatus
 
     book: Optional[Book] = Relationship(back_populates="status_updates")

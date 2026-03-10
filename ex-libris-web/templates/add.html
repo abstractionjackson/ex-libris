@@ -130,6 +130,23 @@
           <input type="text" x-model="tagsText" placeholder="fiction, sci-fi, favorites" />
           <small style="color:var(--pico-muted-color);">Comma-separated. New tags are created automatically.</small>
         </label>
+
+        <!-- Initial reading status -->
+        <hr style="margin:1.25rem 0;" />
+        <div class="grid">
+          <label>
+            Initial reading status
+            <select x-model="status">
+              <option value="to-read">Want to read</option>
+              <option value="reading">Currently reading</option>
+              <option value="read">Already read</option>
+            </select>
+          </label>
+          <label>
+            Date added
+            <input type="date" x-model="addedDate" />
+          </label>
+        </div>
       </div>
 
     <button type="submit" :disabled="submitting" :aria-busy="submitting">
@@ -156,6 +173,8 @@ function addBook() {
     categories:    [],
     tags:          [],
     tagsText:      '',
+    status:        'to-read',
+    addedDate:     new Date().toISOString().split('T')[0],
     lookupResults: [],
     lookingUp:     false,
     lookupDone:    false,
@@ -244,13 +263,14 @@ function addBook() {
     async submit() {
       this.submitting = true;
       this.error      = null;
-      const payload = { title: this.title, author_name: this.author, format: this.format };
+      const payload = { title: this.title, author_name: this.author, format: this.format, status: this.status };
       if (this.isbn.trim())           payload.isbn              = this.isbn.trim();
       if (this.olUrl.trim())          payload.open_library_url  = this.olUrl.trim();
       if (this.coverImageUrl.trim())  payload.cover_image_url   = this.coverImageUrl.trim();
       if (this.year)                  payload.published_year    = parseInt(this.year);
       if (this.pages)                 payload.page_count        = parseInt(this.pages);
       if (this.category)              payload.category_id       = parseInt(this.category);
+      if (this.addedDate)             payload.added_at          = new Date(this.addedDate + 'T00:00:00').toISOString();
       payload.tag_ids = await this._resolveTagIds();
       try {
         const resp = await authFetch(`${API_URL}/books`, {

@@ -1,5 +1,6 @@
 """Book routes: /books"""
 
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
@@ -134,6 +135,10 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
 
     Parses ``author_name`` into structured name components, resolves (or
     creates) an ``Author`` record, then persists the ``Book``.
+
+    Always writes an initial ``StatusUpdate`` with ``before=None`` so the
+    full reading history is available from the moment of creation.  The
+    ``added_at`` field controls the timestamp of that entry (defaults to now).
     """
     last_name, first_name, middle_name = parse_author_name(body.author_name)
     db_author = get_or_create_author(
@@ -157,6 +162,7 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
         page_count=body.page_count,
         category_id=body.category_id,
         format=body.format.value if body.format else None,
+        status=body.status,
     )
     if body.tag_ids:
         tags = list(session.exec(select(Tag).where(Tag.id.in_(body.tag_ids))).all())  # type: ignore[attr-defined]
@@ -164,6 +170,17 @@ def create_book(body: BookCreate, session: SessionDep) -> BookRead:
         session.add(book)
         session.commit()
         session.refresh(book)
+
+    # Record the initial status event (before=None means "added with this status").
+    session.add(
+        StatusUpdate(
+            book_id=book.id,  # type: ignore[arg-type]
+            before=None,
+            after=book.status,
+            changed_at=body.added_at or datetime.now(timezone.utc),
+        )
+    )
+    session.commit()
     session.refresh(book)
     return _book_read(book)
 
