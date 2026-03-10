@@ -43,3 +43,6 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+
+# Downloaded cover images (generated content)
+covers/
