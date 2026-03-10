@@ -102,6 +102,8 @@ uv run ex-libris status "Dune" reading
 | `PATCH` | `/books/{id}/status` | Update reading status |
 | `GET` | `/books/{id}/status-history` | Full status change log |
 | `GET` | `/books/currently-reading` | Books with status `reading` |
+| `GET` | `/export` | Export full library as a portable JSON document |
+| `POST` | `/export/import` | Import a library JSON export (idempotent) |
 | `GET` | `/covers/{filename}` | Serve a stored cover image (public) |
 | `GET/POST` | `/categories` | List / create categories |
 | `GET/PATCH/DELETE` | `/categories/{id}` | Manage a category |

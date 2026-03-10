@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ex_libris.models import BookFormat, ReadingStatus
 
@@ -209,3 +209,58 @@ class CategoryUpdate(BaseModel):
     """Request body for updating a category."""
 
     name: str
+
+
+# ---------------------------------------------------------------------------
+# Export / import schemas
+# ---------------------------------------------------------------------------
+
+
+class StatusUpdateExport(BaseModel):
+    """A single status-change event, as represented in a library export."""
+
+    before: ReadingStatus
+    after: ReadingStatus
+    changed_at: datetime
+
+
+class BookExport(BaseModel):
+    """Full book representation used in library export and import.
+
+    Uses human-readable strings (author name, category name, tag names) rather
+    than database IDs so that exports are portable across installations.
+    """
+
+    title: str
+    author: str
+    isbn: Optional[str] = None
+    open_library_url: Optional[str] = None
+    cover_image_url: Optional[str] = None
+    published_year: Optional[int] = None
+    page_count: Optional[int] = None
+    status: ReadingStatus = ReadingStatus.TO_READ
+    format: BookFormat = BookFormat.BOOK
+    rating: Optional[int] = None
+    notes: Optional[str] = None
+    category: Optional[str] = None
+    tags: list[str] = Field(default_factory=list)
+    status_history: list[StatusUpdateExport] = Field(default_factory=list)
+
+
+class LibraryExport(BaseModel):
+    """Top-level schema for a full library export.
+
+    ``version`` allows future format changes to be detected on import.
+    """
+
+    version: str = "1"
+    exported_at: datetime
+    books: list[BookExport]
+
+
+class ImportResult(BaseModel):
+    """Summary returned after a library import."""
+
+    imported: int
+    skipped: int
+    errors: list[str]
